@@ -1,0 +1,100 @@
+{
+  "slug": "bretzel",
+  "title": "Bretzel",
+  "yield": {
+    "amount": 4,
+    "unit": "pains burger",
+    "label": "4 pains burger"
+  },
+  "ingredients": [
+    {
+      "id": "lait",
+      "quantity": 250,
+      "unit": "g",
+      "name": "lait",
+      "note": "tiède",
+      "firstStepId": "melanger-repos"
+    },
+    {
+      "id": "sucre",
+      "quantity": 5,
+      "unit": "g",
+      "name": "sucre",
+      "note": null,
+      "firstStepId": "melanger-repos"
+    },
+    {
+      "id": "levure",
+      "quantity": 42,
+      "unit": "g",
+      "name": "levure",
+      "note": "fraîche (ou 14g sèche)",
+      "firstStepId": "melanger-repos"
+    },
+    {
+      "id": "farine",
+      "quantity": 500,
+      "unit": "g",
+      "name": "farine",
+      "note": null,
+      "firstStepId": "petrir-repos"
+    },
+    {
+      "id": "beurre",
+      "quantity": 50,
+      "unit": "g",
+      "name": "beurre",
+      "note": null,
+      "firstStepId": "petrir-repos"
+    },
+    {
+      "id": "sel",
+      "quantity": 10,
+      "unit": "g",
+      "name": "sel",
+      "note": null,
+      "firstStepId": "petrir-repos"
+    },
+    {
+      "id": "bicarbonate",
+      "quantity": 110,
+      "unit": "g",
+      "name": "bicarbonate",
+      "note": null,
+      "firstStepId": "pocher"
+    }
+  ],
+  "steps": [
+    {
+      "id": "melanger-repos",
+      "title": "Levain / Repos",
+      "instruction": "mélanger et laisser reposer",
+      "receivesFromPrevious": false
+    },
+    {
+      "id": "petrir-repos",
+      "title": "Pétrissage",
+      "instruction": "pétrir puis laisser reposer",
+      "receivesFromPrevious": true
+    },
+    {
+      "id": "pocher",
+      "title": "Pochage",
+      "instruction": "pocher 30s",
+      "receivesFromPrevious": true
+    },
+    {
+      "id": "sel-levee",
+      "title": "Façonnage & Levée",
+      "instruction": "saupoudrer de gros sel et laisser lever",
+      "receivesFromPrevious": true
+    },
+    {
+      "id": "cuisson",
+      "title": "Cuisson",
+      "instruction": "cuisson à 25mn à 180°C avec un bol d'eau au fond du four",
+      "receivesFromPrevious": true
+    }
+  ],
+  "generalComment": null
+}

@@ -1,0 +1,76 @@
+{
+  "slug": "creme-au-citron",
+  "title": "Crème au citron",
+  "yield": {
+    "amount": 6,
+    "unit": "personnes",
+    "label": "6 personnes"
+  },
+  "ingredients": [
+    {
+      "id": "citron",
+      "quantity": 2,
+      "unit": null,
+      "name": "citron",
+      "note": "zester et récupérer le jus",
+      "firstStepId": "zester-jus"
+    },
+    {
+      "id": "sucre",
+      "quantity": 120,
+      "unit": "g",
+      "name": "sucre",
+      "note": null,
+      "firstStepId": "frotter-zestes"
+    },
+    {
+      "id": "oeuf",
+      "quantity": 100,
+      "unit": "g",
+      "name": "oeuf",
+      "note": null,
+      "firstStepId": "melanger"
+    },
+    {
+      "id": "beurre",
+      "quantity": 175,
+      "unit": "g",
+      "name": "beurre",
+      "note": null,
+      "firstStepId": "ajouter-beurre"
+    }
+  ],
+  "steps": [
+    {
+      "id": "zester-jus",
+      "title": "Préparer citrons",
+      "instruction": "zester et récupérer le jus",
+      "receivesFromPrevious": false
+    },
+    {
+      "id": "frotter-zestes",
+      "title": "Infuser zestes",
+      "instruction": "frotter les zestes avec le sucre",
+      "receivesFromPrevious": true
+    },
+    {
+      "id": "melanger",
+      "title": "Mélanger",
+      "instruction": "mélanger",
+      "receivesFromPrevious": true
+    },
+    {
+      "id": "cuisson-bain-marie",
+      "title": "Cuisson",
+      "instruction": "cuisson au bain-marie jusqu'à 83°C",
+      "receivesFromPrevious": true
+    },
+    {
+      "id": "ajouter-beurre",
+      "title": "Finition",
+      "instruction": "ajouter le beurre au mélange refroidi (60°C)",
+      "receivesFromPrevious": true
+    }
+  ],
+  "generalComment": null
+}

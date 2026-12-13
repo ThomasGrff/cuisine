@@ -1,0 +1,16 @@
+{
+  "recipes": [
+    {
+      "slug": "pate-sucree",
+      "title": "Pâte sucrée"
+    },
+    {
+      "slug": "creme-au-citron",
+      "title": "Crème au citron"
+    },
+    {
+      "slug": "bretzel",
+      "title": "Bretzel"
+    }
+  ]
+}

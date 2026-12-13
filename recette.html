@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Fiche recette détaillée avec ajusteur de portions et tableau de flux Cooking For Engineers.">
+  <title>Recette — Carnet de recettes</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23b84a27'/%3E%3Cpath d='M20 20h24v5H20zm0 10h24v5H20zm0 10h16v5H20z' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body data-page="recipe">
+  <header class="site-header">
+    <div class="container header-inner header-inner--recipe">
+      <a class="back-link" href="./index.html">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+        <span>Toutes les recettes</span>
+      </a>
+      <a class="brand brand--compact" href="./index.html" aria-label="Accueil du carnet de recettes">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+            <line x1="9" y1="7" x2="16" y2="7"></line>
+            <line x1="9" y1="11" x2="15" y2="11"></line>
+          </svg>
+        </span>
+        <span class="brand-title">Carnet de recettes</span>
+      </a>
+    </div>
+  </header>
+
+  <main class="container page-main page-main--recipe">
+    <div id="status-banner" class="status-banner" role="alert" hidden></div>
+
+    <noscript>
+      <div class="status-banner status-banner--error">
+        <h2>JavaScript requis</h2>
+        <p>Activez JavaScript pour charger cette fiche de recette et ajuster les portions.</p>
+      </div>
+    </noscript>
+
+    <article id="recipe-content" class="recipe-article" hidden>
+      <header class="recipe-header">
+        <div class="recipe-heading-group">
+          <h1 id="recipe-title" class="recipe-title"></h1>
+          <p id="recipe-base-yield" class="recipe-base-yield"></p>
+        </div>
+      </header>
+
+      <section class="yield-panel" aria-labelledby="yield-heading">
+        <div class="yield-panel-top">
+          <div class="yield-title-row">
+            <h2 id="yield-heading" class="section-label">Ajuster les portions</h2>
+            <span id="yield-scale-badge" class="scale-badge" hidden></span>
+            <button id="yield-reset" class="btn-link-reset" type="button" hidden>Réinitialiser</button>
+          </div>
+
+          <div class="yield-stepper" role="group" aria-label="Nombre de portions">
+            <button
+              id="yield-decrease"
+              class="stepper-btn"
+              type="button"
+              aria-label="Diminuer les portions"
+            >
+              <span aria-hidden="true">−</span>
+            </button>
+
+            <label class="stepper-value-wrap" for="yield-input">
+              <span class="sr-only">Quantité souhaitée</span>
+              <input
+                id="yield-input"
+                class="stepper-input"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                aria-label="Nombre de portions"
+              >
+              <span id="yield-unit" class="stepper-unit"></span>
+            </label>
+
+            <button
+              id="yield-increase"
+              class="stepper-btn"
+              type="button"
+              aria-label="Augmenter les portions"
+            >
+              <span aria-hidden="true">+</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="yield-presets" class="yield-presets" role="group" aria-label="Multiplicateurs rapides"></div>
+      </section>
+
+      <section class="cfe-section" aria-labelledby="cfe-heading">
+        <div class="cfe-toolbar">
+          <div class="cfe-toolbar-left">
+            <h2 id="cfe-heading" class="section-title">Tableau de préparation</h2>
+            <p class="cfe-subtitle">Ingrédients figés à gauche, déroulement des étapes de gauche à droite.</p>
+          </div>
+
+          <div class="cfe-toolbar-right">
+            <button id="clear-checks-btn" class="btn btn-ghost btn-sm" type="button" hidden>
+              Tout décocher
+            </button>
+            <div id="scroll-controls" class="scroll-controls" hidden>
+              <span class="scroll-hint" aria-hidden="true">Étapes</span>
+              <button id="scroll-left-btn" class="icon-btn" type="button" aria-label="Défiler les étapes vers la gauche">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="15 18 9 12 15 6"></polyline>
+                </svg>
+              </button>
+              <button id="scroll-right-btn" class="icon-btn" type="button" aria-label="Défiler les étapes vers la droite">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="cfe-scroll" class="cfe-table-scroll" tabindex="0" role="region" aria-label="Tableau de flux de la recette">
+          <table id="cfe-table" class="cfe-table"></table>
+        </div>
+
+        <p class="cfe-legend">
+          Astuce cuisine : touchez un ingrédient pour le cocher une fois pesé, ou une étape pour la surligner.
+        </p>
+      </section>
+
+      <aside id="general-comment-section" class="comment-card" aria-labelledby="comment-heading" hidden>
+        <div class="comment-card-header">
+          <span class="comment-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="12" y1="16" x2="12" y2="12"></line>
+              <line x1="12" y1="8" x2="12.01" y2="8"></line>
+            </svg>
+          </span>
+          <h2 id="comment-heading" class="comment-title">Notes &amp; conseils</h2>
+        </div>
+        <p id="general-comment-text" class="comment-text"></p>
+      </aside>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>Carnet de recettes — Tableaux de préparation inspirés de <em>Cooking For Engineers</em>.</p>
+    </div>
+  </footer>
+
+  <script src="./js/app.js" defer></script>
+</body>
+</html>

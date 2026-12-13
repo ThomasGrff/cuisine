@@ -1,0 +1,86 @@
+{
+  "slug": "pate-sucree",
+  "title": "Pâte sucrée",
+  "yield": {
+    "amount": 6,
+    "unit": "personnes",
+    "label": "6 personnes"
+  },
+  "ingredients": [
+    {
+      "id": "beurre",
+      "quantity": 150,
+      "unit": "g",
+      "name": "beurre",
+      "note": "pommade",
+      "firstStepId": "blanchir"
+    },
+    {
+      "id": "sucre-glace",
+      "quantity": 95,
+      "unit": "g",
+      "name": "sucre glace",
+      "note": null,
+      "firstStepId": "blanchir"
+    },
+    {
+      "id": "poudre-amande",
+      "quantity": 30,
+      "unit": "g",
+      "name": "poudre d'amande",
+      "note": "torréfié (ou noisette)",
+      "firstStepId": "melanger"
+    },
+    {
+      "id": "oeuf",
+      "quantity": 60,
+      "unit": "g",
+      "name": "oeuf",
+      "note": null,
+      "firstStepId": "melanger"
+    },
+    {
+      "id": "sel",
+      "quantity": 5,
+      "unit": "g",
+      "name": "sel",
+      "note": null,
+      "firstStepId": "melanger"
+    },
+    {
+      "id": "farine",
+      "quantity": 250,
+      "unit": "g",
+      "name": "farine",
+      "note": "type 55",
+      "firstStepId": "petrir"
+    }
+  ],
+  "steps": [
+    {
+      "id": "blanchir",
+      "title": "Blanchir",
+      "instruction": "blanchir",
+      "receivesFromPrevious": false
+    },
+    {
+      "id": "melanger",
+      "title": "Mélanger",
+      "instruction": "mélanger",
+      "receivesFromPrevious": true
+    },
+    {
+      "id": "petrir",
+      "title": "Pétrir",
+      "instruction": "pétrir",
+      "receivesFromPrevious": true
+    },
+    {
+      "id": "cuisson",
+      "title": "Repos & Cuisson",
+      "instruction": "après repos, cuisson 20 mn à 220°C puis 180°C",
+      "receivesFromPrevious": true
+    }
+  ],
+  "generalComment": "Possibilité d'aromatiser la pâte (vanille, zestes d'agrume, ...) et de dorer avec de l'oeuf. Ajouter une couche de chocolat blanc pour isoler la pâte"
+}
