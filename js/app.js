@@ -2053,33 +2053,49 @@
     showLoadingBanner(statusBanner, 'Chargement des ingrédients et des recettes…');
 
     let loadedRecipes = [];
+    let pricesItems = {};
     try {
-      const indexData = await fetchJson(INDEX_URL);
-      const indexList = Array.isArray(indexData)
-        ? indexData
-        : (Array.isArray(indexData.recipes) ? indexData.recipes : []);
+      const [indexRes, pricesRes] = await Promise.allSettled([
+        fetchJson(INDEX_URL),
+        fetchJson(PRICES_URL)
+      ]);
 
-      const validIndex = indexList.filter(function (item) {
-        return item && typeof item.slug === 'string' && typeof item.title === 'string';
-      });
+      if (pricesRes.status === 'fulfilled' && pricesRes.value && pricesRes.value.items && typeof pricesRes.value.items === 'object') {
+        pricesItems = pricesRes.value.items;
+      }
 
-      const results = await Promise.allSettled(
-        validIndex.map(function (item) {
-          return fetchJson(RECIPES_DIR + '/' + encodeURIComponent(item.slug) + '.json');
-        })
-      );
-
-      results.forEach(function (res, i) {
-        if (res.status === 'fulfilled' && res.value) {
-          loadedRecipes.push(res.value);
-        } else {
-          loadedRecipes.push({
-            slug: validIndex[i].slug,
-            title: validIndex[i].title,
-            ingredients: []
-          });
+      if (indexRes.status !== 'fulfilled') {
+        if (Object.keys(pricesItems).length === 0) {
+          throw indexRes.reason;
         }
-      });
+      } else {
+        const indexData = indexRes.value;
+        const indexList = Array.isArray(indexData)
+          ? indexData
+          : (Array.isArray(indexData.recipes) ? indexData.recipes : []);
+
+        const validIndex = indexList.filter(function (item) {
+          return item && typeof item.slug === 'string' && typeof item.title === 'string';
+        });
+
+        const results = await Promise.allSettled(
+          validIndex.map(function (item) {
+            return fetchJson(RECIPES_DIR + '/' + encodeURIComponent(item.slug) + '.json');
+          })
+        );
+
+        results.forEach(function (res, i) {
+          if (res.status === 'fulfilled' && res.value) {
+            loadedRecipes.push(res.value);
+          } else {
+            loadedRecipes.push({
+              slug: validIndex[i].slug,
+              title: validIndex[i].title,
+              ingredients: []
+            });
+          }
+        });
+      }
     } catch (error) {
       showErrorBanner(statusBanner, buildFetchErrorOptions(error, 'pantry'));
       return;
@@ -2087,8 +2103,22 @@
 
     hideBanner(statusBanner);
 
-    // Construit la liste unique des ingrédients par id
+    // Construit la liste unique des ingrédients par id (catalogue prices.json + toutes les recettes)
     const ingredientMap = new Map();
+
+    Object.keys(pricesItems).forEach(function (rawId) {
+      const id = String(rawId || '').trim();
+      if (!id) {
+        return;
+      }
+      const item = pricesItems[rawId];
+      ingredientMap.set(id, {
+        id: id,
+        name: formatIngredientDisplayName(item && item.name, id),
+        recipeCount: 0
+      });
+    });
+
     loadedRecipes.forEach(function (recipe) {
       const seenInRecipe = new Set();
       (Array.isArray(recipe.ingredients) ? recipe.ingredients : []).forEach(function (ing) {
@@ -2286,9 +2316,9 @@
 
         const subEl = document.createElement('span');
         subEl.className = 'pantry-item-sub';
-        subEl.textContent = ing.recipeCount <= 1
-          ? '1 recette'
-          : ing.recipeCount + ' recettes';
+        subEl.textContent = ing.recipeCount === 0
+          ? 'Catalogue'
+          : (ing.recipeCount === 1 ? '1 recette' : ing.recipeCount + ' recettes');
 
         body.appendChild(nameEl);
         body.appendChild(subEl);
