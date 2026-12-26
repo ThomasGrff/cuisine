@@ -28,6 +28,7 @@
 
       <nav class="site-nav" aria-label="Navigation principale">
         <a class="nav-link is-active" href="./index.html" aria-current="page">Recettes</a>
+        <a class="nav-link" href="./placard.html">Mon placard</a>
         <a class="nav-link" href="./prix.html">Prix</a>
       </nav>
     </div>
@@ -67,7 +68,14 @@
             </svg>
           </button>
         </div>
-        <p id="recipe-count" class="recipe-count" aria-live="polite"></p>
+        <div class="home-filter-row">
+          <p id="recipe-count" class="recipe-count" aria-live="polite"></p>
+          <label class="pantry-filter-toggle" for="pantry-ready-filter">
+            <input id="pantry-ready-filter" type="checkbox">
+            <span>Réalisables avec mon placard</span>
+            <span id="pantry-ready-filter-count" class="pantry-filter-badge" hidden></span>
+          </label>
+        </div>
       </div>
     </section>
 

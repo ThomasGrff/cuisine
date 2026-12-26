@@ -5,6 +5,7 @@
   const RECIPES_DIR = './data/recipes';
   const PRICES_URL = './data/prices.json';
   const PRICE_OVERRIDES_STORAGE_KEY = 'cuisine_price_overrides_v1';
+  const PANTRY_STORAGE_KEY = 'cuisine_pantry_v1';
   const PRESET_MULTIPLIERS = [0.5, 1, 1.5, 2, 3];
   const MIN_PORTIONS = 0.5;
   const MAX_PORTIONS = 999;
@@ -297,6 +298,97 @@
     return formatCurrency(perOne, currency) + ' / ' + unitLabel;
   }
 
+  /* ========================================================================
+     Mon placard (présence uniquement, localStorage)
+     ======================================================================== */
+
+  function readPantryIds() {
+    try {
+      const raw = window.localStorage.getItem(PANTRY_STORAGE_KEY);
+      if (!raw) {
+        return new Set();
+      }
+      const parsed = JSON.parse(raw);
+      const list = Array.isArray(parsed)
+        ? parsed
+        : (parsed && Array.isArray(parsed.availableIds) ? parsed.availableIds : []);
+      const set = new Set();
+      list.forEach(function (id) {
+        if (typeof id === 'string' && id.trim()) {
+          set.add(id.trim());
+        }
+      });
+      return set;
+    } catch (_err) {
+      return new Set();
+    }
+  }
+
+  function writePantryIds(idSet) {
+    try {
+      const arr = Array.from(idSet || []).filter(function (id) {
+        return typeof id === 'string' && id.trim().length > 0;
+      }).sort();
+      if (arr.length === 0) {
+        window.localStorage.removeItem(PANTRY_STORAGE_KEY);
+      } else {
+        window.localStorage.setItem(PANTRY_STORAGE_KEY, JSON.stringify(arr));
+      }
+    } catch (_err) {
+      // Ignore storage quota / private mode errors
+    }
+  }
+
+  function formatIngredientDisplayName(name, fallbackId) {
+    const raw = typeof name === 'string' && name.trim() ? name.trim() : String(fallbackId || '');
+    if (!raw) {
+      return '';
+    }
+    return raw.charAt(0).toUpperCase() + raw.slice(1);
+  }
+
+  function evaluateRecipePantry(recipe, availableIds) {
+    const seen = new Set();
+    const uniqueIngredients = [];
+
+    (recipe && Array.isArray(recipe.ingredients) ? recipe.ingredients : []).forEach(function (ing) {
+      if (!ing || typeof ing.id !== 'string' || !ing.id.trim()) {
+        return;
+      }
+      const id = ing.id.trim();
+      if (seen.has(id)) {
+        return;
+      }
+      seen.add(id);
+      uniqueIngredients.push({
+        id: id,
+        name: formatIngredientDisplayName(ing.name, id)
+      });
+    });
+
+    const missingIngredients = [];
+    let presentCount = 0;
+
+    uniqueIngredients.forEach(function (ing) {
+      if (availableIds && availableIds.has(ing.id)) {
+        presentCount += 1;
+      } else {
+        missingIngredients.push(ing);
+      }
+    });
+
+    const totalCount = uniqueIngredients.length;
+    const missingCount = missingIngredients.length;
+
+    return {
+      totalCount: totalCount,
+      presentCount: presentCount,
+      missingCount: missingCount,
+      missingIngredients: missingIngredients,
+      isReady: totalCount > 0 && missingCount === 0
+    };
+  }
+
   function clearElement(el) {
     while (el.firstChild) {
       el.removeChild(el.firstChild);
@@ -462,10 +554,12 @@
           ? 'Une erreur est survenue lors du chargement de cette fiche recette.'
           : context === 'prices'
             ? 'Une erreur est survenue lors du chargement du catalogue des prix (data/prices.json).'
-            : 'Une erreur est survenue lors du chargement de la liste des recettes.',
+            : context === 'pantry'
+              ? 'Une erreur est survenue lors du chargement des recettes pour construire votre placard.'
+              : 'Une erreur est survenue lors du chargement de la liste des recettes.',
         'Vérifiez que les fichiers JSON sont accessibles via un serveur local (Live Server ou npx serve) ou rechargez la page.'
       ],
-      showBackLink: context === 'recipe' || context === 'prices'
+      showBackLink: context === 'recipe' || context === 'prices' || context === 'pantry'
     };
   }
 
@@ -482,6 +576,8 @@
     const emptyState = document.getElementById('empty-search');
     const emptyQueryText = document.getElementById('empty-search-query');
     const emptyResetBtn = document.getElementById('empty-search-reset');
+    const pantryFilterCheckbox = document.getElementById('pantry-ready-filter');
+    const pantryFilterCountEl = document.getElementById('pantry-ready-filter-count');
 
     if (!listEl || !statusBanner) {
       return;
@@ -489,13 +585,14 @@
 
     let allRecipes = [];
     const costPreviewBySlug = new Map();
+    const pantryStatusBySlug = new Map();
     let priceCurrency = 'EUR';
 
-    function updateCount(shownCount, totalCount, hasQuery) {
+    function updateCount(shownCount, totalCount, hasFilter) {
       if (!countEl) {
         return;
       }
-      if (!hasQuery) {
+      if (!hasFilter) {
         countEl.textContent = totalCount <= 1
           ? totalCount + ' recette disponible'
           : totalCount + ' recettes disponibles';
@@ -508,11 +605,18 @@
     function renderRecipeList(query) {
       const rawQuery = String(query || '').trim();
       const normQuery = normalizeText(rawQuery);
-      const filtered = normQuery
-        ? allRecipes.filter(function (recipe) {
-            return normalizeText(recipe.title).includes(normQuery);
-          })
-        : allRecipes;
+      const onlyPantryReady = Boolean(pantryFilterCheckbox && pantryFilterCheckbox.checked);
+
+      const filtered = allRecipes.filter(function (recipe) {
+        if (normQuery && !normalizeText(recipe.title).includes(normQuery)) {
+          return false;
+        }
+        if (onlyPantryReady) {
+          const pantryStatus = pantryStatusBySlug.get(recipe.slug);
+          return Boolean(pantryStatus && pantryStatus.isReady);
+        }
+        return true;
+      });
 
       clearElement(listEl);
 
@@ -520,14 +624,20 @@
         clearBtn.hidden = rawQuery.length === 0;
       }
 
-      updateCount(filtered.length, allRecipes.length, normQuery.length > 0);
+      updateCount(filtered.length, allRecipes.length, normQuery.length > 0 || onlyPantryReady);
 
       if (filtered.length === 0 && allRecipes.length > 0) {
         if (emptyState) {
           emptyState.hidden = false;
         }
         if (emptyQueryText) {
-          emptyQueryText.textContent = 'Filtre actif : « ' + rawQuery + ' »';
+          if (onlyPantryReady && normQuery) {
+            emptyQueryText.textContent = 'Aucune recette réalisable avec votre placard ne correspond à « ' + rawQuery + ' ».';
+          } else if (onlyPantryReady) {
+            emptyQueryText.textContent = 'Aucune recette n’est complète avec votre placard actuel. Mettez à jour vos ingrédients dans Mon placard.';
+          } else {
+            emptyQueryText.textContent = 'Filtre actif : « ' + rawQuery + ' »';
+          }
         }
         return;
       }
@@ -550,13 +660,21 @@
         title.textContent = recipe.title;
 
         const preview = costPreviewBySlug.get(recipe.slug);
+        const pantryStatus = pantryStatusBySlug.get(recipe.slug);
         body.appendChild(title);
 
-        if (preview) {
+        if (preview || (pantryStatus && pantryStatus.isReady)) {
           const metaRow = document.createElement('div');
           metaRow.className = 'recipe-card-meta';
 
-          if (preview.totalCost !== null) {
+          if (pantryStatus && pantryStatus.isReady) {
+            const readyPill = document.createElement('span');
+            readyPill.className = 'recipe-card-ready';
+            readyPill.textContent = 'Réalisable';
+            metaRow.appendChild(readyPill);
+          }
+
+          if (preview && preview.totalCost !== null) {
             const costPill = document.createElement('span');
             costPill.className = 'recipe-card-cost';
             let text = formatCurrency(preview.totalCost, priceCurrency);
@@ -567,7 +685,7 @@
             metaRow.appendChild(costPill);
           }
 
-          if (preview.missingCount > 0) {
+          if (preview && preview.missingCount > 0) {
             const missingPill = document.createElement('span');
             missingPill.className = 'recipe-card-missing';
             missingPill.textContent = 'Prix manquant';
@@ -604,7 +722,16 @@
         searchInput.value = '';
         searchInput.focus();
       }
+      if (pantryFilterCheckbox) {
+        pantryFilterCheckbox.checked = false;
+      }
       renderRecipeList('');
+    }
+
+    if (pantryFilterCheckbox) {
+      pantryFilterCheckbox.addEventListener('change', function () {
+        renderRecipeList(searchInput ? searchInput.value : '');
+      });
     }
 
     if (searchInput) {
@@ -649,33 +776,55 @@
 
       renderRecipeList(searchInput ? searchInput.value : '');
 
-      // Aperçu optionnel des coûts (non bloquant)
-      try {
-        const catalog = await loadPricesCatalog();
-        priceCurrency = catalog.currency;
-
-        const recipeResults = await Promise.allSettled(
+      // Chargement non bloquant des détails recettes (placard + aperçu des coûts)
+      const [catalogRes, recipeResults] = await Promise.all([
+        loadPricesCatalog().then(
+          function (value) { return { ok: true, value: value }; },
+          function () { return { ok: false, value: null }; }
+        ),
+        Promise.allSettled(
           allRecipes.map(function (item) {
             return fetchJson(RECIPES_DIR + '/' + encodeURIComponent(item.slug) + '.json');
           })
-        );
+        )
+      ]);
 
-        recipeResults.forEach(function (res, index) {
-          if (res.status !== 'fulfilled' || !res.value) {
-            return;
-          }
-          const recipeData = res.value;
+      const catalog = catalogRes.ok ? catalogRes.value : null;
+      if (catalog) {
+        priceCurrency = catalog.currency;
+      }
+
+      const availablePantryIds = readPantryIds();
+      let readyCount = 0;
+
+      recipeResults.forEach(function (res, index) {
+        if (res.status !== 'fulfilled' || !res.value) {
+          return;
+        }
+        const slug = allRecipes[index].slug;
+        const recipeData = res.value;
+
+        const pantryStatus = evaluateRecipePantry(recipeData, availablePantryIds);
+        pantryStatusBySlug.set(slug, pantryStatus);
+        if (pantryStatus.isReady) {
+          readyCount += 1;
+        }
+
+        if (catalog) {
           const baseAmt = recipeData.yield && typeof recipeData.yield.amount === 'number' && recipeData.yield.amount > 0
             ? recipeData.yield.amount
             : 1;
           const summary = computeRecipeCost(recipeData.ingredients || [], 1, baseAmt, catalog.items);
-          costPreviewBySlug.set(allRecipes[index].slug, summary);
-        });
+          costPreviewBySlug.set(slug, summary);
+        }
+      });
 
-        renderRecipeList(searchInput ? searchInput.value : '');
-      } catch (_priceErr) {
-        // Ignore les erreurs d'aperçu de coût sur l'accueil
+      if (pantryFilterCountEl) {
+        pantryFilterCountEl.hidden = false;
+        pantryFilterCountEl.textContent = String(readyCount);
       }
+
+      renderRecipeList(searchInput ? searchInput.value : '');
     } catch (error) {
       showErrorBanner(statusBanner, buildFetchErrorOptions(error, 'home'));
     }
@@ -873,6 +1022,7 @@
 
     /* --- Rendu du tableau Cooking For Engineers --- */
     const { grid, enteredAt } = buildCfeGrid(ingredients, steps);
+    const availablePantryIds = readPantryIds();
     const quantityBindings = [];
     const costBindings = [];
     let activeStepIndex = null;
@@ -1044,13 +1194,26 @@
           inner.appendChild(noteEl);
         }
 
+        const metaRow = document.createElement('div');
+        metaRow.className = 'cfe-ingredient-meta';
+
         const costEl = document.createElement('span');
         costEl.className = 'cfe-ingredient-cost';
-        inner.appendChild(costEl);
+        metaRow.appendChild(costEl);
         costBindings.push({
           ingredient: ingredient,
           el: costEl
         });
+
+        if (typeof ingredient.id === 'string' && ingredient.id.trim() && !availablePantryIds.has(ingredient.id.trim())) {
+          const pantryBadge = document.createElement('span');
+          pantryBadge.className = 'cfe-pantry-missing';
+          pantryBadge.textContent = 'Absent du placard';
+          pantryBadge.title = 'Ingrédient non coché dans Mon placard';
+          metaRow.appendChild(pantryBadge);
+        }
+
+        inner.appendChild(metaRow);
 
         th.appendChild(inner);
 
@@ -1859,6 +2022,406 @@
   }
 
   /* ========================================================================
+     Page Mon placard (placard.html)
+     ======================================================================== */
+
+  async function initPantryPage() {
+    const statusBanner = document.getElementById('status-banner');
+    const contentEl = document.getElementById('pantry-content');
+    const summaryEl = document.getElementById('pantry-summary');
+    const searchInput = document.getElementById('pantry-search');
+    const searchClearBtn = document.getElementById('pantry-search-clear');
+    const countEl = document.getElementById('pantry-count');
+    const checkAllBtn = document.getElementById('pantry-check-all');
+    const clearAllBtn = document.getElementById('pantry-clear-all');
+    const listEl = document.getElementById('pantry-list');
+    const emptySearchEl = document.getElementById('empty-pantry-search');
+    const emptyQueryEl = document.getElementById('empty-pantry-query');
+    const emptyResetBtn = document.getElementById('empty-pantry-reset');
+    const readyCountBadge = document.getElementById('ready-count-badge');
+    const readyListEl = document.getElementById('ready-recipes-list');
+    const readyEmptyEl = document.getElementById('ready-recipes-empty');
+    const almostCountBadge = document.getElementById('almost-count-badge');
+    const almostListEl = document.getElementById('almost-recipes-list');
+    const almostEmptyEl = document.getElementById('almost-recipes-empty');
+    const thresholdSelect = document.getElementById('missing-threshold');
+
+    if (!statusBanner || !contentEl || !listEl) {
+      return;
+    }
+
+    showLoadingBanner(statusBanner, 'Chargement des ingrédients et des recettes…');
+
+    let loadedRecipes = [];
+    try {
+      const indexData = await fetchJson(INDEX_URL);
+      const indexList = Array.isArray(indexData)
+        ? indexData
+        : (Array.isArray(indexData.recipes) ? indexData.recipes : []);
+
+      const validIndex = indexList.filter(function (item) {
+        return item && typeof item.slug === 'string' && typeof item.title === 'string';
+      });
+
+      const results = await Promise.allSettled(
+        validIndex.map(function (item) {
+          return fetchJson(RECIPES_DIR + '/' + encodeURIComponent(item.slug) + '.json');
+        })
+      );
+
+      results.forEach(function (res, i) {
+        if (res.status === 'fulfilled' && res.value) {
+          loadedRecipes.push(res.value);
+        } else {
+          loadedRecipes.push({
+            slug: validIndex[i].slug,
+            title: validIndex[i].title,
+            ingredients: []
+          });
+        }
+      });
+    } catch (error) {
+      showErrorBanner(statusBanner, buildFetchErrorOptions(error, 'pantry'));
+      return;
+    }
+
+    hideBanner(statusBanner);
+
+    // Construit la liste unique des ingrédients par id
+    const ingredientMap = new Map();
+    loadedRecipes.forEach(function (recipe) {
+      const seenInRecipe = new Set();
+      (Array.isArray(recipe.ingredients) ? recipe.ingredients : []).forEach(function (ing) {
+        if (!ing || typeof ing.id !== 'string' || !ing.id.trim()) {
+          return;
+        }
+        const id = ing.id.trim();
+        if (!ingredientMap.has(id)) {
+          ingredientMap.set(id, {
+            id: id,
+            name: formatIngredientDisplayName(ing.name, id),
+            recipeCount: 0
+          });
+        }
+        if (!seenInRecipe.has(id)) {
+          seenInRecipe.add(id);
+          ingredientMap.get(id).recipeCount += 1;
+        }
+      });
+    });
+
+    const allIngredients = Array.from(ingredientMap.values()).sort(function (a, b) {
+      return a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' });
+    });
+
+    if (allIngredients.length === 0) {
+      showErrorBanner(statusBanner, {
+        title: 'Aucun ingrédient trouvé',
+        paragraphs: ['Les recettes chargées ne contiennent aucun ingrédient référencé.'],
+        showBackLink: true
+      });
+      return;
+    }
+
+    contentEl.hidden = false;
+
+    const availableIds = readPantryIds();
+    const itemRefs = [];
+
+    function updateSummaryAndButtons() {
+      let checkedInCatalog = 0;
+      allIngredients.forEach(function (ing) {
+        if (availableIds.has(ing.id)) {
+          checkedInCatalog += 1;
+        }
+      });
+
+      if (summaryEl) {
+        summaryEl.textContent = checkedInCatalog + ' sur ' + allIngredients.length + ' ingrédients disponibles dans votre placard';
+      }
+
+      if (checkAllBtn) {
+        checkAllBtn.disabled = checkedInCatalog === allIngredients.length;
+      }
+      if (clearAllBtn) {
+        clearAllBtn.disabled = checkedInCatalog === 0;
+      }
+    }
+
+    function createSuggestionCard(entry, isReady) {
+      const card = document.createElement('a');
+      card.className = isReady ? 'suggestion-card suggestion-card--ready' : 'suggestion-card';
+      card.href = './recette.html?slug=' + encodeURIComponent(entry.recipe.slug);
+
+      const header = document.createElement('div');
+      header.className = 'suggestion-card-top';
+
+      const title = document.createElement('h3');
+      title.className = 'suggestion-card-title';
+      title.textContent = entry.recipe.title;
+
+      const statusTag = document.createElement('span');
+      statusTag.className = isReady
+        ? 'suggestion-status suggestion-status--ready'
+        : 'suggestion-status suggestion-status--almost';
+      statusTag.textContent = isReady
+        ? entry.eval.totalCount + ' / ' + entry.eval.totalCount + ' ingrédients'
+        : (entry.eval.missingCount === 1 ? '1 manquant' : entry.eval.missingCount + ' manquants');
+
+      header.appendChild(title);
+      header.appendChild(statusTag);
+      card.appendChild(header);
+
+      if (!isReady && entry.eval.missingIngredients.length > 0) {
+        const missingWrap = document.createElement('div');
+        missingWrap.className = 'suggestion-missing-list';
+
+        const missingLabel = document.createElement('span');
+        missingLabel.className = 'suggestion-missing-label';
+        missingLabel.textContent = 'Manque :';
+        missingWrap.appendChild(missingLabel);
+
+        entry.eval.missingIngredients.forEach(function (ing) {
+          const pill = document.createElement('span');
+          pill.className = 'suggestion-missing-pill';
+          pill.textContent = ing.name;
+          missingWrap.appendChild(pill);
+        });
+
+        card.appendChild(missingWrap);
+      }
+
+      const footer = document.createElement('span');
+      footer.className = 'suggestion-card-cta';
+      footer.textContent = 'Ouvrir la recette →';
+      card.appendChild(footer);
+
+      return card;
+    }
+
+    function renderSuggestions() {
+      const maxMissing = thresholdSelect ? Math.max(1, Number(thresholdSelect.value) || 2) : 2;
+      const ready = [];
+      const almost = [];
+
+      loadedRecipes.forEach(function (recipe) {
+        const evaluation = evaluateRecipePantry(recipe, availableIds);
+        if (evaluation.totalCount === 0) {
+          return;
+        }
+        if (evaluation.missingCount === 0) {
+          ready.push({ recipe: recipe, eval: evaluation });
+        } else if (evaluation.missingCount >= 1 && evaluation.missingCount <= maxMissing) {
+          almost.push({ recipe: recipe, eval: evaluation });
+        }
+      });
+
+      ready.sort(function (a, b) {
+        return a.recipe.title.localeCompare(b.recipe.title, 'fr', { sensitivity: 'base' });
+      });
+
+      almost.sort(function (a, b) {
+        if (a.eval.missingCount !== b.eval.missingCount) {
+          return a.eval.missingCount - b.eval.missingCount;
+        }
+        return a.recipe.title.localeCompare(b.recipe.title, 'fr', { sensitivity: 'base' });
+      });
+
+      if (readyCountBadge) {
+        readyCountBadge.textContent = String(ready.length);
+      }
+      if (almostCountBadge) {
+        almostCountBadge.textContent = String(almost.length);
+      }
+
+      if (readyListEl) {
+        clearElement(readyListEl);
+        const frag = document.createDocumentFragment();
+        ready.forEach(function (entry) {
+          frag.appendChild(createSuggestionCard(entry, true));
+        });
+        readyListEl.appendChild(frag);
+      }
+      if (readyEmptyEl) {
+        readyEmptyEl.hidden = ready.length > 0;
+      }
+
+      if (almostListEl) {
+        clearElement(almostListEl);
+        const frag = document.createDocumentFragment();
+        almost.forEach(function (entry) {
+          frag.appendChild(createSuggestionCard(entry, false));
+        });
+        almostListEl.appendChild(frag);
+      }
+      if (almostEmptyEl) {
+        almostEmptyEl.hidden = almost.length > 0;
+      }
+    }
+
+    function renderIngredients() {
+      clearElement(listEl);
+      itemRefs.length = 0;
+
+      const frag = document.createDocumentFragment();
+
+      allIngredients.forEach(function (ing) {
+        const isChecked = availableIds.has(ing.id);
+
+        const label = document.createElement('label');
+        label.className = isChecked ? 'pantry-item is-available' : 'pantry-item';
+        label.dataset.ingredientId = ing.id;
+
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.className = 'pantry-checkbox';
+        checkbox.checked = isChecked;
+
+        const body = document.createElement('span');
+        body.className = 'pantry-item-body';
+
+        const nameEl = document.createElement('span');
+        nameEl.className = 'pantry-item-name';
+        nameEl.textContent = ing.name;
+
+        const subEl = document.createElement('span');
+        subEl.className = 'pantry-item-sub';
+        subEl.textContent = ing.recipeCount <= 1
+          ? '1 recette'
+          : ing.recipeCount + ' recettes';
+
+        body.appendChild(nameEl);
+        body.appendChild(subEl);
+
+        label.appendChild(checkbox);
+        label.appendChild(body);
+
+        checkbox.addEventListener('change', function () {
+          if (checkbox.checked) {
+            availableIds.add(ing.id);
+          } else {
+            availableIds.delete(ing.id);
+          }
+          label.classList.toggle('is-available', checkbox.checked);
+          writePantryIds(availableIds);
+          updateSummaryAndButtons();
+          renderSuggestions();
+        });
+
+        itemRefs.push({
+          id: ing.id,
+          searchKey: normalizeText(ing.name + ' ' + ing.id),
+          label: label,
+          checkbox: checkbox
+        });
+
+        frag.appendChild(label);
+      });
+
+      listEl.appendChild(frag);
+      updateSummaryAndButtons();
+      renderSuggestions();
+    }
+
+    function applyFilter(query) {
+      const rawQuery = String(query || '').trim();
+      const normQuery = normalizeText(rawQuery);
+      let visibleCount = 0;
+
+      itemRefs.forEach(function (ref) {
+        const match = !normQuery || ref.searchKey.includes(normQuery);
+        ref.label.hidden = !match;
+        if (match) {
+          visibleCount += 1;
+        }
+      });
+
+      if (searchClearBtn) {
+        searchClearBtn.hidden = rawQuery.length === 0;
+      }
+
+      if (countEl) {
+        if (!normQuery) {
+          countEl.textContent = itemRefs.length <= 1
+            ? itemRefs.length + ' ingrédient'
+            : itemRefs.length + ' ingrédients';
+        } else {
+          const label = visibleCount <= 1 ? 'ingrédient trouvé' : 'ingrédients trouvés';
+          countEl.textContent = visibleCount + ' ' + label + ' sur ' + itemRefs.length;
+        }
+      }
+
+      if (emptySearchEl) {
+        emptySearchEl.hidden = !(visibleCount === 0 && itemRefs.length > 0);
+      }
+      if (emptyQueryEl) {
+        emptyQueryEl.textContent = 'Filtre actif : « ' + rawQuery + ' »';
+      }
+    }
+
+    function resetSearch() {
+      if (searchInput) {
+        searchInput.value = '';
+        searchInput.focus();
+      }
+      applyFilter('');
+    }
+
+    if (searchInput) {
+      searchInput.addEventListener('input', function () {
+        applyFilter(searchInput.value);
+      });
+      searchInput.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && searchInput.value) {
+          event.preventDefault();
+          resetSearch();
+        }
+      });
+    }
+
+    if (searchClearBtn) {
+      searchClearBtn.addEventListener('click', resetSearch);
+    }
+
+    if (emptyResetBtn) {
+      emptyResetBtn.addEventListener('click', resetSearch);
+    }
+
+    if (checkAllBtn) {
+      checkAllBtn.addEventListener('click', function () {
+        itemRefs.forEach(function (ref) {
+          availableIds.add(ref.id);
+          ref.checkbox.checked = true;
+          ref.label.classList.add('is-available');
+        });
+        writePantryIds(availableIds);
+        updateSummaryAndButtons();
+        renderSuggestions();
+      });
+    }
+
+    if (clearAllBtn) {
+      clearAllBtn.addEventListener('click', function () {
+        availableIds.clear();
+        itemRefs.forEach(function (ref) {
+          ref.checkbox.checked = false;
+          ref.label.classList.remove('is-available');
+        });
+        writePantryIds(availableIds);
+        updateSummaryAndButtons();
+        renderSuggestions();
+      });
+    }
+
+    if (thresholdSelect) {
+      thresholdSelect.addEventListener('change', renderSuggestions);
+    }
+
+    renderIngredients();
+    applyFilter(searchInput ? searchInput.value : '');
+  }
+
+  /* ========================================================================
      Point d'entrée
      ======================================================================== */
 
@@ -1870,6 +2433,8 @@
       initRecipePage();
     } else if (page === 'prices') {
       initPricesPage();
+    } else if (page === 'pantry') {
+      initPantryPage();
     }
   });
 })();

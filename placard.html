@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Gérez les ingrédients disponibles dans votre placard et découvrez les recettes réalisables.">
+  <title>Mon placard — Carnet de recettes</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23b84a27'/%3E%3Cpath d='M20 20h24v5H20zm0 10h24v5H20zm0 10h16v5H20z' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body data-page="pantry">
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="./index.html">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+            <line x1="9" y1="7" x2="16" y2="7"></line>
+            <line x1="9" y1="11" x2="15" y2="11"></line>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-title">Carnet de recettes</span>
+          <span class="brand-subtitle">Lisible en cuisine, étape par étape</span>
+        </span>
+      </a>
+
+      <nav class="site-nav" aria-label="Navigation principale">
+        <a class="nav-link" href="./index.html">Recettes</a>
+        <a class="nav-link is-active" href="./placard.html" aria-current="page">Mon placard</a>
+        <a class="nav-link" href="./prix.html">Prix</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container page-main">
+    <section class="pantry-hero" aria-labelledby="pantry-heading">
+      <div class="pantry-hero-top">
+        <div>
+          <h1 id="pantry-heading" class="page-title">Mon placard</h1>
+          <p id="pantry-summary" class="prices-meta"></p>
+        </div>
+      </div>
+
+      <aside class="notice-banner" aria-label="Information sur la sauvegarde locale du placard">
+        <span class="notice-banner-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="16" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12.01" y2="8"></line>
+          </svg>
+        </span>
+        <div class="notice-banner-body">
+          <p class="notice-banner-title">Stock enregistré localement dans ce navigateur</p>
+          <p class="notice-banner-text">
+            Cochez simplement les ingrédients présents chez vous (sans gestion de quantités). Votre sélection est sauvegardée localement dans ce navigateur (<code>localStorage</code>) et sert à suggérer les recettes réalisables.
+          </p>
+        </div>
+      </aside>
+    </section>
+
+    <div id="status-banner" class="status-banner" role="alert" hidden></div>
+
+    <noscript>
+      <div class="status-banner status-banner--error">
+        <h2>JavaScript requis</h2>
+        <p>Activez JavaScript pour gérer votre placard et afficher les suggestions de recettes.</p>
+      </div>
+    </noscript>
+
+    <div id="pantry-content" class="pantry-layout" hidden>
+      <!-- Section Ingrédients -->
+      <section class="pantry-panel" aria-labelledby="pantry-ingredients-heading">
+        <div class="pantry-panel-header">
+          <h2 id="pantry-ingredients-heading" class="section-title">Ingrédients disponibles</h2>
+          <div class="pantry-bulk-actions">
+            <button id="pantry-check-all" class="btn btn-secondary btn-sm" type="button">Tout cocher</button>
+            <button id="pantry-clear-all" class="btn btn-ghost btn-sm" type="button">Tout vider</button>
+          </div>
+        </div>
+
+        <div class="search-panel pantry-search-panel">
+          <label for="pantry-search" class="sr-only">Filtrer les ingrédients du placard</label>
+          <div class="search-input-wrap">
+            <span class="search-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+            </span>
+            <input
+              id="pantry-search"
+              class="search-input"
+              type="search"
+              placeholder="Rechercher un ingrédient (ex. beurre, citron, farine)..."
+              autocomplete="off"
+              spellcheck="false"
+            >
+            <button
+              id="pantry-search-clear"
+              class="search-clear-btn"
+              type="button"
+              aria-label="Effacer le filtre"
+              hidden
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+          <p id="pantry-count" class="recipe-count" aria-live="polite"></p>
+        </div>
+
+        <div id="pantry-list" class="pantry-grid" role="group" aria-label="Liste des ingrédients"></div>
+
+        <div id="empty-pantry-search" class="empty-state" hidden>
+          <p class="empty-state-title">Aucun ingrédient ne correspond à votre recherche.</p>
+          <p id="empty-pantry-query" class="empty-state-text"></p>
+          <button id="empty-pantry-reset" class="btn btn-secondary" type="button">Afficher tous les ingrédients</button>
+        </div>
+      </section>
+
+      <!-- Section Suggestions de recettes -->
+      <section class="pantry-suggestions" aria-labelledby="suggestions-heading">
+        <div class="suggestions-block">
+          <div class="suggestions-header">
+            <div class="suggestions-title-row">
+              <h2 id="suggestions-heading" class="section-title">Disponibles maintenant</h2>
+              <span id="ready-count-badge" class="suggestion-count-badge suggestion-count-badge--ready">0</span>
+            </div>
+            <p class="cfe-subtitle">Tous les ingrédients sont cochés dans votre placard.</p>
+          </div>
+          <div id="ready-recipes-list" class="suggestion-grid"></div>
+          <p id="ready-recipes-empty" class="suggestion-empty" hidden>
+            Aucune recette complète pour l’instant. Cochez les ingrédients que vous avez sous la main.
+          </p>
+        </div>
+
+        <div class="suggestions-block">
+          <div class="suggestions-header suggestions-header--almost">
+            <div>
+              <div class="suggestions-title-row">
+                <h2 class="section-title">Presque prêtes</h2>
+                <span id="almost-count-badge" class="suggestion-count-badge">0</span>
+              </div>
+              <p class="cfe-subtitle">Recettes auxquelles il ne manque que quelques ingrédients.</p>
+            </div>
+
+            <label class="threshold-control" for="missing-threshold">
+              <span class="threshold-label">Manquants max :</span>
+              <select id="missing-threshold" class="threshold-select">
+                <option value="1">1 ingrédient</option>
+                <option value="2" selected>2 ingrédients</option>
+                <option value="3">3 ingrédients</option>
+              </select>
+            </label>
+          </div>
+          <div id="almost-recipes-list" class="suggestion-grid"></div>
+          <p id="almost-recipes-empty" class="suggestion-empty" hidden>
+            Aucune recette presque prête avec ce seuil.
+          </p>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>Carnet de recettes — Tableaux de préparation inspirés de <em>Cooking For Engineers</em>.</p>
+    </div>
+  </footer>
+
+  <script src="./js/app.js" defer></script>
+</body>
+</html>

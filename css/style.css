@@ -503,6 +503,73 @@ input {
   color: var(--ink-muted);
 }
 
+.home-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+}
+
+.pantry-filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 38px;
+  padding: 0.3rem 0.75rem;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--border-strong);
+  background-color: var(--surface);
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.pantry-filter-toggle:hover {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+  color: var(--accent-hover);
+}
+
+.pantry-filter-toggle input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  margin: 0;
+}
+
+.pantry-filter-toggle:has(input:checked) {
+  background-color: var(--checked-bg);
+  border-color: var(--checked-border);
+  color: var(--checked-ink);
+}
+
+.pantry-filter-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 0.4rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.pantry-filter-toggle:has(input:checked) .pantry-filter-badge {
+  background-color: var(--checked-ink);
+  border-color: var(--checked-ink);
+  color: #ffffff;
+}
+
 .recipe-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
@@ -587,6 +654,18 @@ input {
   font-size: 0.8rem;
   font-weight: 700;
   color: #9a4708;
+}
+
+.recipe-card-ready {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.55rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--checked-bg);
+  border: 1px solid var(--checked-border);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--checked-ink);
 }
 
 .recipe-card-arrow {
@@ -1153,11 +1232,17 @@ input {
   color: #3d7552;
 }
 
+.cfe-ingredient-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  margin-top: 0.15rem;
+}
+
 .cfe-ingredient-cost {
   display: inline-flex;
   align-items: center;
-  align-self: flex-start;
-  margin-top: 0.15rem;
   font-size: 0.82rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -1171,6 +1256,23 @@ input {
   border: 1px solid #f0b882;
   color: #9a4708;
   font-size: 0.76rem;
+}
+
+.cfe-pantry-missing {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.44rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg);
+  border: 1px dashed var(--border-strong);
+  color: var(--ink-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.cfe-ingredient-row.is-checked .cfe-pantry-missing {
+  opacity: 0.65;
 }
 
 .cfe-ingredient-row.is-checked .cfe-ingredient-cost:not(.is-missing) {
@@ -1720,6 +1822,320 @@ input {
 }
 
 /* ==========================================================================
+   Pantry Page (placard.html)
+   ========================================================================== */
+
+.pantry-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.pantry-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+.pantry-panel {
+  background-color: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 1.35rem 1.45rem;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.pantry-panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.pantry-bulk-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pantry-search-panel {
+  max-width: 100%;
+}
+
+.pantry-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 0.65rem;
+}
+
+.pantry-item {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 58px;
+  padding: 0.7rem 0.9rem;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border);
+  background-color: var(--surface-alt);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.pantry-item:hover {
+  border-color: var(--accent-border);
+  background-color: #fffdfb;
+}
+
+.pantry-item.is-available {
+  background-color: var(--checked-bg);
+  border-color: var(--checked-border);
+}
+
+.pantry-checkbox {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--checked-ink);
+  flex-shrink: 0;
+  cursor: pointer;
+  margin: 0;
+}
+
+.pantry-item-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+  min-width: 0;
+}
+
+.pantry-item-name {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.25;
+}
+
+.pantry-item.is-available .pantry-item-name {
+  color: var(--checked-ink);
+}
+
+.pantry-item-sub {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.pantry-item.is-available .pantry-item-sub {
+  color: #3d7552;
+}
+
+/* Suggestions Sections */
+
+.pantry-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+}
+
+.suggestions-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.suggestions-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.suggestions-header--almost {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.suggestions-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.suggestion-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 0.55rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  font-size: 0.88rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.suggestion-count-badge--ready {
+  background-color: var(--checked-bg);
+  border-color: var(--checked-border);
+  color: var(--checked-ink);
+}
+
+.threshold-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.threshold-select {
+  min-height: 40px;
+  padding: 0.35rem 0.75rem;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border-strong);
+  background-color: var(--surface);
+  font: inherit;
+  font-weight: 700;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.threshold-select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(184, 74, 39, 0.16);
+}
+
+.suggestion-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 1rem;
+}
+
+.suggestion-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 1.15rem 1.25rem;
+  background-color: var(--surface);
+  border: 1.5px solid var(--border);
+  border-left: 5px solid var(--accent);
+  border-radius: var(--radius-lg);
+  text-decoration: none;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.suggestion-card--ready {
+  border-left-color: var(--checked-ink);
+}
+
+.suggestion-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+  border-color: var(--accent);
+}
+
+.suggestion-card--ready:hover {
+  border-color: var(--checked-ink);
+}
+
+.suggestion-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.suggestion-card-title {
+  margin: 0;
+  font-size: 1.18rem;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.suggestion-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.55rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.suggestion-status--ready {
+  background-color: var(--checked-bg);
+  border: 1px solid var(--checked-border);
+  color: var(--checked-ink);
+}
+
+.suggestion-status--almost {
+  background-color: #fff7ed;
+  border: 1px solid #f0b882;
+  color: #9a4708;
+}
+
+.suggestion-missing-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.suggestion-missing-label {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.suggestion-missing-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.5rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg);
+  border: 1px solid var(--border-strong);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.suggestion-card-cta {
+  margin-top: auto;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.suggestion-card--ready .suggestion-card-cta {
+  color: var(--checked-ink);
+}
+
+.suggestion-empty {
+  margin: 0;
+  padding: 1.25rem 1.35rem;
+  border-radius: var(--radius-lg);
+  background-color: var(--surface);
+  border: 1.5px dashed var(--border-strong);
+  color: var(--ink-muted);
+  font-size: 0.96rem;
+}
+
+/* ==========================================================================
    Responsive Adjustments (Tablets & Smartphones)
    ========================================================================== */
 
@@ -1737,8 +2153,23 @@ input {
   }
 
   .yield-panel,
-  .cost-panel {
+  .cost-panel,
+  .pantry-panel {
     padding: 1rem 1.05rem;
+  }
+
+  .header-inner {
+    flex-wrap: wrap;
+  }
+
+  .site-nav {
+    gap: 0.3rem;
+  }
+
+  .nav-link {
+    min-height: 38px;
+    padding: 0.35rem 0.72rem;
+    font-size: 0.88rem;
   }
 
   .prices-actions {
