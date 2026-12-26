@@ -3,6 +3,8 @@
 
   const INDEX_URL = './data/index.json';
   const RECIPES_DIR = './data/recipes';
+  const PRICES_URL = './data/prices.json';
+  const PRICE_OVERRIDES_STORAGE_KEY = 'cuisine_price_overrides_v1';
   const PRESET_MULTIPLIERS = [0.5, 1, 1.5, 2, 3];
   const MIN_PORTIONS = 0.5;
   const MAX_PORTIONS = 999;
@@ -44,6 +46,255 @@
       return null;
     }
     return Math.min(MAX_PORTIONS, Math.max(MIN_PORTIONS, parsed));
+  }
+
+  function formatCurrency(value, currency) {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      return '—';
+    }
+    const curr = currency || 'EUR';
+    try {
+      return new Intl.NumberFormat('fr-FR', {
+        style: 'currency',
+        currency: curr,
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }).format(value);
+    } catch (_err) {
+      return value.toFixed(2).replace('.', ',') + ' ' + getCurrencySymbol(curr);
+    }
+  }
+
+  function getCurrencySymbol(currency) {
+    const code = String(currency || 'EUR').toUpperCase();
+    if (code === 'EUR') return '€';
+    if (code === 'USD') return '$';
+    if (code === 'GBP') return '£';
+    if (code === 'CHF') return 'CHF';
+    return code;
+  }
+
+  function formatIsoDate(isoDate) {
+    if (typeof isoDate !== 'string' || !isoDate.trim()) {
+      return '';
+    }
+    const match = isoDate.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!match) {
+      return isoDate.trim();
+    }
+    return match[3] + '/' + match[2] + '/' + match[1];
+  }
+
+  /* ========================================================================
+     Catalogue des prix, overrides localStorage et calcul de coût
+     ======================================================================== */
+
+  function normalizeUnit(unit) {
+    const raw = normalizeText(unit);
+    if (
+      !raw ||
+      raw === 'piece' ||
+      raw === 'pieces' ||
+      raw === 'unite' ||
+      raw === 'unites' ||
+      raw === 'u'
+    ) {
+      return { group: 'count', factor: 1 };
+    }
+    if (raw === 'mg') return { group: 'mass', factor: 0.001 };
+    if (raw === 'g') return { group: 'mass', factor: 1 };
+    if (raw === 'kg') return { group: 'mass', factor: 1000 };
+    if (raw === 'ml') return { group: 'volume', factor: 1 };
+    if (raw === 'cl') return { group: 'volume', factor: 10 };
+    if (raw === 'dl') return { group: 'volume', factor: 100 };
+    if (raw === 'l') return { group: 'volume', factor: 1000 };
+    return { group: 'custom:' + raw, factor: 1 };
+  }
+
+  function readPriceOverrides() {
+    try {
+      const raw = window.localStorage.getItem(PRICE_OVERRIDES_STORAGE_KEY);
+      if (!raw) {
+        return {};
+      }
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return {};
+      }
+      return parsed;
+    } catch (_err) {
+      return {};
+    }
+  }
+
+  function writePriceOverrides(overrides) {
+    try {
+      const keys = Object.keys(overrides || {});
+      if (keys.length === 0) {
+        window.localStorage.removeItem(PRICE_OVERRIDES_STORAGE_KEY);
+      } else {
+        window.localStorage.setItem(PRICE_OVERRIDES_STORAGE_KEY, JSON.stringify(overrides));
+      }
+    } catch (_err) {
+      // Ignore storage quota / private mode errors
+    }
+  }
+
+  function clearPriceOverrides() {
+    try {
+      window.localStorage.removeItem(PRICE_OVERRIDES_STORAGE_KEY);
+    } catch (_err) {
+      // Ignore storage errors
+    }
+  }
+
+  function mergePriceItems(baseItems, overrides) {
+    const merged = {};
+    const overriddenIds = new Set();
+
+    Object.keys(baseItems || {}).forEach(function (id) {
+      const base = baseItems[id];
+      if (!base || typeof base !== 'object') {
+        return;
+      }
+      const item = {
+        name: typeof base.name === 'string' ? base.name : id,
+        price: typeof base.price === 'number' && Number.isFinite(base.price) ? base.price : null,
+        unit: typeof base.unit === 'string' ? base.unit : '',
+        perQuantity: typeof base.perQuantity === 'number' && Number.isFinite(base.perQuantity) ? base.perQuantity : null
+      };
+
+      const ov = overrides && overrides[id];
+      if (ov && typeof ov === 'object') {
+        let changed = false;
+        if (typeof ov.price === 'number' && Number.isFinite(ov.price) && ov.price >= 0) {
+          if (Math.abs(ov.price - item.price) > 1e-6) {
+            changed = true;
+          }
+          item.price = ov.price;
+        }
+        if (typeof ov.perQuantity === 'number' && Number.isFinite(ov.perQuantity) && ov.perQuantity > 0) {
+          if (Math.abs(ov.perQuantity - item.perQuantity) > 1e-6) {
+            changed = true;
+          }
+          item.perQuantity = ov.perQuantity;
+        }
+        if (changed) {
+          overriddenIds.add(id);
+        }
+      }
+
+      merged[id] = item;
+    });
+
+    return { items: merged, overriddenIds: overriddenIds };
+  }
+
+  async function loadPricesCatalog() {
+    const data = await fetchJson(PRICES_URL);
+    const currency = typeof data.currency === 'string' && data.currency.trim() ? data.currency.trim() : 'EUR';
+    const updatedAt = typeof data.updatedAt === 'string' ? data.updatedAt.trim() : '';
+    const baseItems = data && data.items && typeof data.items === 'object' ? data.items : {};
+    const overrides = readPriceOverrides();
+    const { items, overriddenIds } = mergePriceItems(baseItems, overrides);
+
+    return {
+      currency: currency,
+      updatedAt: updatedAt,
+      baseItems: baseItems,
+      overrides: overrides,
+      items: items,
+      overriddenIds: overriddenIds
+    };
+  }
+
+  function computeIngredientCost(ingredient, scaledQuantity, priceItems) {
+    if (!ingredient || typeof ingredient.id !== 'string' || !ingredient.id.trim()) {
+      return { status: 'missing' };
+    }
+    if (typeof scaledQuantity !== 'number' || !Number.isFinite(scaledQuantity) || scaledQuantity < 0) {
+      return { status: 'missing' };
+    }
+    const item = priceItems ? priceItems[ingredient.id] : null;
+    if (
+      !item ||
+      typeof item.price !== 'number' ||
+      !Number.isFinite(item.price) ||
+      item.price < 0 ||
+      typeof item.perQuantity !== 'number' ||
+      !Number.isFinite(item.perQuantity) ||
+      item.perQuantity <= 0
+    ) {
+      return { status: 'missing' };
+    }
+
+    const ingUnit = normalizeUnit(ingredient.unit);
+    const priceUnit = normalizeUnit(item.unit);
+    if (ingUnit.group !== priceUnit.group) {
+      return { status: 'missing', reason: 'unit_mismatch' };
+    }
+
+    const ratio = (scaledQuantity * ingUnit.factor) / (item.perQuantity * priceUnit.factor);
+    return {
+      status: 'ok',
+      cost: ratio * item.price,
+      item: item
+    };
+  }
+
+  function computeRecipeCost(ingredients, factor, currentAmount, priceItems) {
+    let totalCost = 0;
+    let pricedCount = 0;
+    let missingCount = 0;
+    const details = [];
+
+    (ingredients || []).forEach(function (ingredient) {
+      const hasQty = typeof ingredient.quantity === 'number' && Number.isFinite(ingredient.quantity);
+      const scaledQty = hasQty ? ingredient.quantity * factor : NaN;
+      const result = computeIngredientCost(ingredient, scaledQty, priceItems);
+      details.push(result);
+      if (result.status === 'ok') {
+        totalCost += result.cost;
+        pricedCount += 1;
+      } else {
+        missingCount += 1;
+      }
+    });
+
+    const costPerPortion = currentAmount > 0 && pricedCount > 0 ? totalCost / currentAmount : null;
+
+    return {
+      totalCost: pricedCount > 0 ? totalCost : null,
+      costPerPortion: costPerPortion,
+      pricedCount: pricedCount,
+      missingCount: missingCount,
+      details: details
+    };
+  }
+
+  function formatNormalizedUnitPrice(item, currency) {
+    if (
+      !item ||
+      typeof item.price !== 'number' ||
+      !Number.isFinite(item.price) ||
+      typeof item.perQuantity !== 'number' ||
+      !Number.isFinite(item.perQuantity) ||
+      item.perQuantity <= 0
+    ) {
+      return '—';
+    }
+    const unitInfo = normalizeUnit(item.unit);
+    if (unitInfo.group === 'mass') {
+      const perKg = (item.price / (item.perQuantity * unitInfo.factor)) * 1000;
+      return formatCurrency(perKg, currency) + ' / kg';
+    }
+    if (unitInfo.group === 'volume') {
+      const perLiter = (item.price / (item.perQuantity * unitInfo.factor)) * 1000;
+      return formatCurrency(perLiter, currency) + ' / L';
+    }
+    const perOne = item.price / item.perQuantity;
+    const unitLabel = item.unit ? item.unit : 'unité';
+    return formatCurrency(perOne, currency) + ' / ' + unitLabel;
   }
 
   function clearElement(el) {
@@ -209,10 +460,12 @@
       paragraphs: [
         context === 'recipe'
           ? 'Une erreur est survenue lors du chargement de cette fiche recette.'
-          : 'Une erreur est survenue lors du chargement de la liste des recettes.',
+          : context === 'prices'
+            ? 'Une erreur est survenue lors du chargement du catalogue des prix (data/prices.json).'
+            : 'Une erreur est survenue lors du chargement de la liste des recettes.',
         'Vérifiez que les fichiers JSON sont accessibles via un serveur local (Live Server ou npx serve) ou rechargez la page.'
       ],
-      showBackLink: context === 'recipe'
+      showBackLink: context === 'recipe' || context === 'prices'
     };
   }
 
@@ -235,6 +488,8 @@
     }
 
     let allRecipes = [];
+    const costPreviewBySlug = new Map();
+    let priceCurrency = 'EUR';
 
     function updateCount(shownCount, totalCount, hasQuery) {
       if (!countEl) {
@@ -294,11 +549,40 @@
         title.className = 'recipe-card-title';
         title.textContent = recipe.title;
 
+        const preview = costPreviewBySlug.get(recipe.slug);
+        body.appendChild(title);
+
+        if (preview) {
+          const metaRow = document.createElement('div');
+          metaRow.className = 'recipe-card-meta';
+
+          if (preview.totalCost !== null) {
+            const costPill = document.createElement('span');
+            costPill.className = 'recipe-card-cost';
+            let text = formatCurrency(preview.totalCost, priceCurrency);
+            if (preview.costPerPortion !== null) {
+              text += ' · ' + formatCurrency(preview.costPerPortion, priceCurrency) + ' / portion';
+            }
+            costPill.textContent = text;
+            metaRow.appendChild(costPill);
+          }
+
+          if (preview.missingCount > 0) {
+            const missingPill = document.createElement('span');
+            missingPill.className = 'recipe-card-missing';
+            missingPill.textContent = 'Prix manquant';
+            metaRow.appendChild(missingPill);
+          }
+
+          if (metaRow.childNodes.length > 0) {
+            body.appendChild(metaRow);
+          }
+        }
+
         const cta = document.createElement('span');
         cta.className = 'recipe-card-cta';
         cta.textContent = 'Ouvrir la fiche';
 
-        body.appendChild(title);
         body.appendChild(cta);
 
         const arrow = document.createElement('span');
@@ -364,6 +648,34 @@
       }
 
       renderRecipeList(searchInput ? searchInput.value : '');
+
+      // Aperçu optionnel des coûts (non bloquant)
+      try {
+        const catalog = await loadPricesCatalog();
+        priceCurrency = catalog.currency;
+
+        const recipeResults = await Promise.allSettled(
+          allRecipes.map(function (item) {
+            return fetchJson(RECIPES_DIR + '/' + encodeURIComponent(item.slug) + '.json');
+          })
+        );
+
+        recipeResults.forEach(function (res, index) {
+          if (res.status !== 'fulfilled' || !res.value) {
+            return;
+          }
+          const recipeData = res.value;
+          const baseAmt = recipeData.yield && typeof recipeData.yield.amount === 'number' && recipeData.yield.amount > 0
+            ? recipeData.yield.amount
+            : 1;
+          const summary = computeRecipeCost(recipeData.ingredients || [], 1, baseAmt, catalog.items);
+          costPreviewBySlug.set(allRecipes[index].slug, summary);
+        });
+
+        renderRecipeList(searchInput ? searchInput.value : '');
+      } catch (_priceErr) {
+        // Ignore les erreurs d'aperçu de coût sur l'accueil
+      }
     } catch (error) {
       showErrorBanner(statusBanner, buildFetchErrorOptions(error, 'home'));
     }
@@ -488,6 +800,13 @@
     const clearChecksBtn = document.getElementById('clear-checks-btn');
     const commentSection = document.getElementById('general-comment-section');
     const commentTextEl = document.getElementById('general-comment-text');
+    const costPanelEl = document.getElementById('cost-panel');
+    const costLocalBadgeEl = document.getElementById('cost-local-badge');
+    const costMissingBadgeEl = document.getElementById('cost-missing-badge');
+    const costTotalValueEl = document.getElementById('cost-total-value');
+    const costTotalSubEl = document.getElementById('cost-total-sub');
+    const costPerPortionValueEl = document.getElementById('cost-per-portion-value');
+    const costPerPortionSubEl = document.getElementById('cost-per-portion-sub');
 
     if (!statusBanner || !articleEl || !tableEl) {
       return;
@@ -510,8 +829,21 @@
     showLoadingBanner(statusBanner, 'Chargement de la recette…');
 
     let recipe;
+    let pricesCatalog = null;
     try {
-      recipe = await fetchJson(RECIPES_DIR + '/' + encodeURIComponent(slug) + '.json');
+      const [recipeRes, pricesRes] = await Promise.allSettled([
+        fetchJson(RECIPES_DIR + '/' + encodeURIComponent(slug) + '.json'),
+        loadPricesCatalog()
+      ]);
+
+      if (recipeRes.status !== 'fulfilled') {
+        throw recipeRes.reason;
+      }
+      recipe = recipeRes.value;
+
+      if (pricesRes.status === 'fulfilled') {
+        pricesCatalog = pricesRes.value;
+      }
     } catch (error) {
       showErrorBanner(statusBanner, buildFetchErrorOptions(error, 'recipe'));
       return;
@@ -542,6 +874,7 @@
     /* --- Rendu du tableau Cooking For Engineers --- */
     const { grid, enteredAt } = buildCfeGrid(ingredients, steps);
     const quantityBindings = [];
+    const costBindings = [];
     let activeStepIndex = null;
 
     function updateClearChecksVisibility() {
@@ -585,6 +918,7 @@
     function renderTable() {
       clearElement(tableEl);
       quantityBindings.length = 0;
+      costBindings.length = 0;
 
       const thead = document.createElement('thead');
       const headRow = document.createElement('tr');
@@ -709,6 +1043,14 @@
           noteEl.textContent = ingredient.note.trim();
           inner.appendChild(noteEl);
         }
+
+        const costEl = document.createElement('span');
+        costEl.className = 'cfe-ingredient-cost';
+        inner.appendChild(costEl);
+        costBindings.push({
+          ingredient: ingredient,
+          el: costEl
+        });
 
         th.appendChild(inner);
 
@@ -968,6 +1310,70 @@
         binding.valueEl.textContent = formatQuantity(scaledQty);
         binding.groupEl.classList.toggle('is-scaled', isScaled);
       });
+
+      updateCostUI(factor);
+    }
+
+    function updateCostUI(factor) {
+      const priceItems = pricesCatalog ? pricesCatalog.items : {};
+      const currency = pricesCatalog ? pricesCatalog.currency : 'EUR';
+      const costSummary = computeRecipeCost(ingredients, factor, currentAmount, priceItems);
+
+      costBindings.forEach(function (binding, idx) {
+        const detail = costSummary.details[idx];
+        if (detail && detail.status === 'ok') {
+          binding.el.className = 'cfe-ingredient-cost';
+          binding.el.textContent = formatCurrency(detail.cost, currency);
+        } else {
+          binding.el.className = 'cfe-ingredient-cost is-missing';
+          binding.el.textContent = 'Prix manquant';
+        }
+      });
+
+      if (!costPanelEl) {
+        return;
+      }
+
+      costPanelEl.hidden = false;
+
+      if (costLocalBadgeEl) {
+        costLocalBadgeEl.hidden = !(pricesCatalog && pricesCatalog.overriddenIds.size > 0);
+      }
+
+      if (costMissingBadgeEl) {
+        if (costSummary.missingCount > 0) {
+          costMissingBadgeEl.hidden = false;
+          costMissingBadgeEl.textContent = costSummary.missingCount === 1
+            ? '1 prix manquant'
+            : costSummary.missingCount + ' prix manquants';
+        } else {
+          costMissingBadgeEl.hidden = true;
+        }
+      }
+
+      if (costTotalValueEl) {
+        costTotalValueEl.textContent = costSummary.totalCost !== null
+          ? formatCurrency(costSummary.totalCost, currency)
+          : 'Prix manquant';
+      }
+
+      if (costTotalSubEl) {
+        let sub = 'pour ' + formatQuantity(currentAmount) + ' ' + yieldUnit;
+        if (costSummary.missingCount > 0 && costSummary.pricedCount > 0) {
+          sub += ' (hors ingrédients sans prix)';
+        }
+        costTotalSubEl.textContent = sub;
+      }
+
+      if (costPerPortionValueEl) {
+        costPerPortionValueEl.textContent = costSummary.costPerPortion !== null
+          ? formatCurrency(costSummary.costPerPortion, currency)
+          : '—';
+      }
+
+      if (costPerPortionSubEl) {
+        costPerPortionSubEl.textContent = 'par portion (' + yieldUnit + ')';
+      }
     }
 
     function stepDown() {
@@ -1086,6 +1492,373 @@
   }
 
   /* ========================================================================
+     Page catalogue des prix (prix.html)
+     ======================================================================== */
+
+  async function initPricesPage() {
+    const statusBanner = document.getElementById('status-banner');
+    const contentSection = document.getElementById('prices-content');
+    const metaEl = document.getElementById('prices-meta');
+    const currencySymbolEl = document.getElementById('prices-currency-symbol');
+    const searchInput = document.getElementById('price-search');
+    const searchClearBtn = document.getElementById('price-search-clear');
+    const countEl = document.getElementById('price-count');
+    const overridesBadgeEl = document.getElementById('local-overrides-badge');
+    const resetBtn = document.getElementById('prices-reset-btn');
+    const tbodyEl = document.getElementById('prices-tbody');
+    const emptyStateEl = document.getElementById('empty-price-search');
+    const emptyQueryEl = document.getElementById('empty-price-query');
+    const emptyResetBtn = document.getElementById('empty-price-reset');
+
+    if (!statusBanner || !contentSection || !tbodyEl) {
+      return;
+    }
+
+    showLoadingBanner(statusBanner, 'Chargement du catalogue des prix…');
+
+    let catalog;
+    try {
+      catalog = await loadPricesCatalog();
+    } catch (error) {
+      showErrorBanner(statusBanner, buildFetchErrorOptions(error, 'prices'));
+      return;
+    }
+
+    hideBanner(statusBanner);
+    contentSection.hidden = false;
+
+    const currency = catalog.currency;
+    if (currencySymbolEl) {
+      currencySymbolEl.textContent = getCurrencySymbol(currency);
+    }
+
+    if (metaEl) {
+      const parts = [];
+      if (catalog.updatedAt) {
+        parts.push('Référence mise à jour le ' + formatIsoDate(catalog.updatedAt));
+      }
+      parts.push('Devise : ' + currency);
+      metaEl.textContent = parts.join(' · ');
+    }
+
+    const baseItems = catalog.baseItems;
+    let overrides = Object.assign({}, catalog.overrides);
+
+    const sortedIds = Object.keys(baseItems).sort(function (a, b) {
+      const nameA = (baseItems[a] && baseItems[a].name) || a;
+      const nameB = (baseItems[b] && baseItems[b].name) || b;
+      return nameA.localeCompare(nameB, 'fr', { sensitivity: 'base' });
+    });
+
+    const rowRefs = [];
+
+    function getEffectiveItem(id) {
+      const base = baseItems[id];
+      const ov = overrides[id];
+      const price = ov && typeof ov.price === 'number' && Number.isFinite(ov.price) ? ov.price : base.price;
+      const perQuantity = ov && typeof ov.perQuantity === 'number' && Number.isFinite(ov.perQuantity) ? ov.perQuantity : base.perQuantity;
+      return {
+        name: base.name || id,
+        price: price,
+        unit: base.unit || '',
+        perQuantity: perQuantity
+      };
+    }
+
+    function isItemOverridden(id) {
+      const base = baseItems[id];
+      const ov = overrides[id];
+      if (!ov) {
+        return false;
+      }
+      const priceChanged = typeof ov.price === 'number' && Math.abs(ov.price - base.price) > 1e-6;
+      const qtyChanged = typeof ov.perQuantity === 'number' && Math.abs(ov.perQuantity - base.perQuantity) > 1e-6;
+      return priceChanged || qtyChanged;
+    }
+
+    function syncOverridesSummary() {
+      let modifiedCount = 0;
+      sortedIds.forEach(function (id) {
+        if (isItemOverridden(id)) {
+          modifiedCount += 1;
+        }
+      });
+
+      if (overridesBadgeEl) {
+        if (modifiedCount > 0) {
+          overridesBadgeEl.hidden = false;
+          overridesBadgeEl.textContent = modifiedCount === 1
+            ? '1 prix modifié localement'
+            : modifiedCount + ' prix modifiés localement';
+        } else {
+          overridesBadgeEl.hidden = true;
+        }
+      }
+
+      if (resetBtn) {
+        resetBtn.disabled = modifiedCount === 0;
+      }
+    }
+
+    function updateRowDisplay(ref) {
+      const effective = getEffectiveItem(ref.id);
+      const modified = isItemOverridden(ref.id);
+
+      ref.unitPriceEl.textContent = formatNormalizedUnitPrice(effective, currency);
+      ref.tr.classList.toggle('is-modified', modified);
+
+      ref.statusEl.className = modified ? 'price-status-pill is-modified' : 'price-status-pill';
+      ref.statusEl.textContent = modified ? 'Modifié' : 'Par défaut';
+    }
+
+    function handleFieldChange(ref) {
+      const base = baseItems[ref.id];
+      const rawPrice = String(ref.priceInput.value || '').trim().replace(',', '.');
+      const rawQty = String(ref.qtyInput.value || '').trim().replace(',', '.');
+
+      const parsedPrice = rawPrice === '' ? NaN : Number(rawPrice);
+      const parsedQty = rawQty === '' ? NaN : Number(rawQty);
+
+      const priceValid = Number.isFinite(parsedPrice) && parsedPrice >= 0;
+      const qtyValid = Number.isFinite(parsedQty) && parsedQty > 0;
+
+      ref.priceInput.classList.toggle('is-invalid', !priceValid);
+      ref.qtyInput.classList.toggle('is-invalid', !qtyValid);
+
+      if (!priceValid || !qtyValid) {
+        return;
+      }
+
+      const nextOv = {};
+      if (Math.abs(parsedPrice - base.price) > 1e-6) {
+        nextOv.price = Math.round((parsedPrice + Number.EPSILON) * 10000) / 10000;
+      }
+      if (Math.abs(parsedQty - base.perQuantity) > 1e-6) {
+        nextOv.perQuantity = Math.round((parsedQty + Number.EPSILON) * 10000) / 10000;
+      }
+
+      if (Object.keys(nextOv).length > 0) {
+        overrides[ref.id] = nextOv;
+      } else {
+        delete overrides[ref.id];
+      }
+
+      writePriceOverrides(overrides);
+      updateRowDisplay(ref);
+      syncOverridesSummary();
+    }
+
+    function renderRows() {
+      clearElement(tbodyEl);
+      rowRefs.length = 0;
+
+      const fragment = document.createDocumentFragment();
+
+      sortedIds.forEach(function (id) {
+        const effective = getEffectiveItem(id);
+        const tr = document.createElement('tr');
+        tr.dataset.ingredientId = id;
+
+        // Colonne Ingrédient
+        const nameTd = document.createElement('td');
+        nameTd.className = 'price-col-name';
+        nameTd.dataset.label = 'Ingrédient';
+
+        const nameWrap = document.createElement('div');
+        nameWrap.className = 'price-name-wrap';
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'price-ingredient-name';
+        nameSpan.textContent = effective.name;
+
+        const idCode = document.createElement('code');
+        idCode.className = 'price-id-tag';
+        idCode.textContent = id;
+
+        nameWrap.appendChild(nameSpan);
+        nameWrap.appendChild(idCode);
+        nameTd.appendChild(nameWrap);
+
+        // Colonne Prix
+        const priceTd = document.createElement('td');
+        priceTd.className = 'price-col-input';
+        priceTd.dataset.label = 'Prix (' + getCurrencySymbol(currency) + ')';
+
+        const priceInput = document.createElement('input');
+        priceInput.type = 'number';
+        priceInput.step = '0.01';
+        priceInput.min = '0';
+        priceInput.inputMode = 'decimal';
+        priceInput.className = 'price-number-input';
+        priceInput.value = String(effective.price);
+        priceInput.setAttribute('aria-label', 'Prix pour ' + effective.name + ' en ' + currency);
+        priceTd.appendChild(priceInput);
+
+        // Colonne Quantité de référence
+        const qtyTd = document.createElement('td');
+        qtyTd.className = 'price-col-input';
+        qtyTd.dataset.label = 'Quantité de référence';
+
+        const qtyInput = document.createElement('input');
+        qtyInput.type = 'number';
+        qtyInput.step = 'any';
+        qtyInput.min = '0.01';
+        qtyInput.inputMode = 'decimal';
+        qtyInput.className = 'price-number-input';
+        qtyInput.value = String(effective.perQuantity);
+        qtyInput.setAttribute('aria-label', 'Quantité de référence pour ' + effective.name);
+        qtyTd.appendChild(qtyInput);
+
+        // Colonne Unité
+        const unitTd = document.createElement('td');
+        unitTd.className = 'price-col-unit';
+        unitTd.dataset.label = 'Unité';
+        unitTd.textContent = effective.unit || 'unité';
+
+        // Colonne Prix ramené
+        const unitPriceTd = document.createElement('td');
+        unitPriceTd.className = 'price-col-unitprice';
+        unitPriceTd.dataset.label = 'Prix ramené';
+
+        // Colonne État
+        const statusTd = document.createElement('td');
+        statusTd.className = 'price-col-status';
+        statusTd.dataset.label = 'État';
+
+        const statusPill = document.createElement('span');
+        statusTd.appendChild(statusPill);
+
+        tr.appendChild(nameTd);
+        tr.appendChild(priceTd);
+        tr.appendChild(qtyTd);
+        tr.appendChild(unitTd);
+        tr.appendChild(unitPriceTd);
+        tr.appendChild(statusTd);
+
+        const ref = {
+          id: id,
+          searchKey: normalizeText(effective.name + ' ' + id + ' ' + effective.unit),
+          tr: tr,
+          priceInput: priceInput,
+          qtyInput: qtyInput,
+          unitPriceEl: unitPriceTd,
+          statusEl: statusPill
+        };
+
+        priceInput.addEventListener('input', function () {
+          handleFieldChange(ref);
+        });
+        qtyInput.addEventListener('input', function () {
+          handleFieldChange(ref);
+        });
+
+        priceInput.addEventListener('blur', function () {
+          if (priceInput.classList.contains('is-invalid')) {
+            priceInput.value = String(getEffectiveItem(id).price);
+            priceInput.classList.remove('is-invalid');
+          }
+        });
+        qtyInput.addEventListener('blur', function () {
+          if (qtyInput.classList.contains('is-invalid')) {
+            qtyInput.value = String(getEffectiveItem(id).perQuantity);
+            qtyInput.classList.remove('is-invalid');
+          }
+        });
+
+        updateRowDisplay(ref);
+        rowRefs.push(ref);
+        fragment.appendChild(tr);
+      });
+
+      tbodyEl.appendChild(fragment);
+      syncOverridesSummary();
+    }
+
+    function applyFilter(query) {
+      const rawQuery = String(query || '').trim();
+      const normQuery = normalizeText(rawQuery);
+      let visibleCount = 0;
+
+      rowRefs.forEach(function (ref) {
+        const match = !normQuery || ref.searchKey.includes(normQuery);
+        ref.tr.hidden = !match;
+        if (match) {
+          visibleCount += 1;
+        }
+      });
+
+      if (searchClearBtn) {
+        searchClearBtn.hidden = rawQuery.length === 0;
+      }
+
+      if (countEl) {
+        if (!normQuery) {
+          countEl.textContent = rowRefs.length <= 1
+            ? rowRefs.length + ' ingrédient référencé'
+            : rowRefs.length + ' ingrédients référencés';
+        } else {
+          const label = visibleCount <= 1 ? 'ingrédient trouvé' : 'ingrédients trouvés';
+          countEl.textContent = visibleCount + ' ' + label + ' sur ' + rowRefs.length;
+        }
+      }
+
+      if (emptyStateEl) {
+        emptyStateEl.hidden = !(visibleCount === 0 && rowRefs.length > 0);
+      }
+      if (emptyQueryEl) {
+        emptyQueryEl.textContent = 'Filtre actif : « ' + rawQuery + ' »';
+      }
+    }
+
+    function resetSearch() {
+      if (searchInput) {
+        searchInput.value = '';
+        searchInput.focus();
+      }
+      applyFilter('');
+    }
+
+    if (searchInput) {
+      searchInput.addEventListener('input', function () {
+        applyFilter(searchInput.value);
+      });
+      searchInput.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && searchInput.value) {
+          event.preventDefault();
+          resetSearch();
+        }
+      });
+    }
+
+    if (searchClearBtn) {
+      searchClearBtn.addEventListener('click', resetSearch);
+    }
+
+    if (emptyResetBtn) {
+      emptyResetBtn.addEventListener('click', resetSearch);
+    }
+
+    if (resetBtn) {
+      resetBtn.addEventListener('click', function () {
+        overrides = {};
+        clearPriceOverrides();
+        rowRefs.forEach(function (ref) {
+          const base = baseItems[ref.id];
+          ref.priceInput.value = String(base.price);
+          ref.qtyInput.value = String(base.perQuantity);
+          ref.priceInput.classList.remove('is-invalid');
+          ref.qtyInput.classList.remove('is-invalid');
+          updateRowDisplay(ref);
+        });
+        syncOverridesSummary();
+      });
+    }
+
+    renderRows();
+    applyFilter(searchInput ? searchInput.value : '');
+  }
+
+  /* ========================================================================
      Point d'entrée
      ======================================================================== */
 
@@ -1095,6 +1868,8 @@
       initHomePage();
     } else if (page === 'recipe') {
       initRecipePage();
+    } else if (page === 'prices') {
+      initPricesPage();
     }
   });
 })();

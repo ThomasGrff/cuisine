@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Catalogue des prix des ingrédients et simulation locale du coût des recettes.">
+  <title>Catalogue des prix — Carnet de recettes</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23b84a27'/%3E%3Cpath d='M20 20h24v5H20zm0 10h24v5H20zm0 10h16v5H20z' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body data-page="prices">
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="./index.html">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+            <line x1="9" y1="7" x2="16" y2="7"></line>
+            <line x1="9" y1="11" x2="15" y2="11"></line>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-title">Carnet de recettes</span>
+          <span class="brand-subtitle">Lisible en cuisine, étape par étape</span>
+        </span>
+      </a>
+
+      <nav class="site-nav" aria-label="Navigation principale">
+        <a class="nav-link" href="./index.html">Recettes</a>
+        <a class="nav-link is-active" href="./prix.html" aria-current="page">Prix</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container page-main">
+    <section class="prices-hero" aria-labelledby="prices-heading">
+      <div class="prices-hero-top">
+        <div>
+          <h1 id="prices-heading" class="page-title">Catalogue des prix</h1>
+          <p id="prices-meta" class="prices-meta"></p>
+        </div>
+      </div>
+
+      <aside class="notice-banner" aria-label="Information sur la sauvegarde des prix">
+        <span class="notice-banner-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="16" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12.01" y2="8"></line>
+          </svg>
+        </span>
+        <div class="notice-banner-body">
+          <p class="notice-banner-title">Simulation locale dans ce navigateur</p>
+          <p class="notice-banner-text">
+            Les modifications effectuées ici sont enregistrées uniquement dans votre navigateur (<code>localStorage</code>) pour simuler le coût des recettes. Pour une mise à jour permanente et partagée, modifiez le fichier <code>data/prices.json</code> sur GitHub / Git.
+          </p>
+        </div>
+      </aside>
+    </section>
+
+    <div id="status-banner" class="status-banner" role="alert" hidden></div>
+
+    <noscript>
+      <div class="status-banner status-banner--error">
+        <h2>JavaScript requis</h2>
+        <p>Activez JavaScript pour consulter et simuler les prix des ingrédients.</p>
+      </div>
+    </noscript>
+
+    <section id="prices-content" class="prices-section" aria-label="Tableau des prix des ingrédients" hidden>
+      <div class="prices-toolbar">
+        <div class="search-panel prices-search-panel">
+          <label for="price-search" class="sr-only">Filtrer les ingrédients par nom ou identifiant</label>
+          <div class="search-input-wrap">
+            <span class="search-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+            </span>
+            <input
+              id="price-search"
+              class="search-input"
+              type="search"
+              placeholder="Filtrer un ingrédient (ex. beurre, farine, citron)..."
+              autocomplete="off"
+              spellcheck="false"
+            >
+            <button
+              id="price-search-clear"
+              class="search-clear-btn"
+              type="button"
+              aria-label="Effacer le filtre"
+              hidden
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+          <p id="price-count" class="recipe-count" aria-live="polite"></p>
+        </div>
+
+        <div class="prices-actions">
+          <span id="local-overrides-badge" class="override-badge" hidden></span>
+          <button id="prices-reset-btn" class="btn btn-secondary" type="button" disabled>
+            Réinitialiser
+          </button>
+        </div>
+      </div>
+
+      <div class="prices-table-wrap" role="region" aria-label="Liste des prix" tabindex="0">
+        <table class="prices-table">
+          <thead>
+            <tr>
+              <th scope="col">Ingrédient</th>
+              <th scope="col">Prix (<span id="prices-currency-symbol">€</span>)</th>
+              <th scope="col">Quantité de référence</th>
+              <th scope="col">Unité</th>
+              <th scope="col">Prix ramené</th>
+              <th scope="col">État</th>
+            </tr>
+          </thead>
+          <tbody id="prices-tbody"></tbody>
+        </table>
+      </div>
+
+      <div id="empty-price-search" class="empty-state" hidden>
+        <p class="empty-state-title">Aucun ingrédient ne correspond à votre filtre.</p>
+        <p id="empty-price-query" class="empty-state-text"></p>
+        <button id="empty-price-reset" class="btn btn-secondary" type="button">Afficher tous les ingrédients</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>Carnet de recettes — Tableaux de préparation inspirés de <em>Cooking For Engineers</em>.</p>
+    </div>
+  </footer>
+
+  <script src="./js/app.js" defer></script>
+</body>
+</html>

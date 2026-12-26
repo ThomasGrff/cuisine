@@ -17,17 +17,22 @@
         </svg>
         <span>Toutes les recettes</span>
       </a>
-      <a class="brand brand--compact" href="./index.html" aria-label="Accueil du carnet de recettes">
-        <span class="brand-mark" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-            <line x1="9" y1="7" x2="16" y2="7"></line>
-            <line x1="9" y1="11" x2="15" y2="11"></line>
-          </svg>
-        </span>
-        <span class="brand-title">Carnet de recettes</span>
-      </a>
+      <div class="header-right-group">
+        <nav class="site-nav" aria-label="Navigation principale">
+          <a class="nav-link" href="./prix.html">Prix</a>
+        </nav>
+        <a class="brand brand--compact" href="./index.html" aria-label="Accueil du carnet de recettes">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+              <line x1="9" y1="7" x2="16" y2="7"></line>
+              <line x1="9" y1="11" x2="15" y2="11"></line>
+            </svg>
+          </span>
+          <span class="brand-title">Carnet de recettes</span>
+        </a>
+      </div>
     </div>
   </header>
 
@@ -92,6 +97,30 @@
         </div>
 
         <div id="yield-presets" class="yield-presets" role="group" aria-label="Multiplicateurs rapides"></div>
+      </section>
+
+      <section id="cost-panel" class="cost-panel" aria-labelledby="cost-heading" hidden>
+        <div class="cost-panel-header">
+          <div class="cost-title-group">
+            <h2 id="cost-heading" class="section-label">Estimation du coût</h2>
+            <span id="cost-local-badge" class="cost-badge cost-badge--local" hidden>Prix simulés</span>
+            <span id="cost-missing-badge" class="cost-badge cost-badge--warning" hidden></span>
+          </div>
+          <a class="cost-catalog-link" href="./prix.html">Catalogue des prix</a>
+        </div>
+
+        <div class="cost-metrics">
+          <div class="cost-metric">
+            <span class="cost-metric-label">Coût total</span>
+            <span id="cost-total-value" class="cost-metric-value">—</span>
+            <span id="cost-total-sub" class="cost-metric-sub"></span>
+          </div>
+          <div class="cost-metric">
+            <span class="cost-metric-label">Coût par portion</span>
+            <span id="cost-per-portion-value" class="cost-metric-value">—</span>
+            <span id="cost-per-portion-sub" class="cost-metric-sub"></span>
+          </div>
+        </div>
       </section>
 
       <section class="cfe-section" aria-labelledby="cfe-heading">

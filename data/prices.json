@@ -1,0 +1,72 @@
+{
+  "currency": "EUR",
+  "updatedAt": "2026-12-26",
+  "items": {
+    "beurre": {
+      "name": "Beurre",
+      "price": 2.5,
+      "unit": "g",
+      "perQuantity": 250
+    },
+    "bicarbonate": {
+      "name": "Bicarbonate de soude",
+      "price": 2.2,
+      "unit": "g",
+      "perQuantity": 500
+    },
+    "citron": {
+      "name": "Citron",
+      "price": 0.6,
+      "unit": "pièce",
+      "perQuantity": 1
+    },
+    "farine": {
+      "name": "Farine",
+      "price": 1.4,
+      "unit": "g",
+      "perQuantity": 1000
+    },
+    "lait": {
+      "name": "Lait",
+      "price": 1.2,
+      "unit": "g",
+      "perQuantity": 1000
+    },
+    "levure": {
+      "name": "Levure fraîche",
+      "price": 0.55,
+      "unit": "g",
+      "perQuantity": 42
+    },
+    "oeuf": {
+      "name": "Œuf",
+      "price": 2.4,
+      "unit": "g",
+      "perQuantity": 360
+    },
+    "poudre-amande": {
+      "name": "Poudre d'amande",
+      "price": 3.5,
+      "unit": "g",
+      "perQuantity": 250
+    },
+    "sel": {
+      "name": "Sel",
+      "price": 1.1,
+      "unit": "g",
+      "perQuantity": 1000
+    },
+    "sucre": {
+      "name": "Sucre",
+      "price": 1.6,
+      "unit": "g",
+      "perQuantity": 1000
+    },
+    "sucre-glace": {
+      "name": "Sucre glace",
+      "price": 1.8,
+      "unit": "g",
+      "perQuantity": 500
+    }
+  }
+}
