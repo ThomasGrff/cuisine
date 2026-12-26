@@ -215,6 +215,7 @@ input {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.4rem;
   min-height: 42px;
   padding: 0.45rem 0.95rem;
   border-radius: var(--radius-pill);
@@ -225,6 +226,27 @@ input {
   text-decoration: none;
   color: var(--ink-secondary);
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 21px;
+  height: 21px;
+  padding: 0 0.38rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent);
+  color: #ffffff;
+  font-size: 0.76rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.nav-link.is-active .nav-badge {
+  background-color: #ffffff;
+  color: var(--accent);
 }
 
 .nav-link:hover {
@@ -896,10 +918,44 @@ input {
   white-space: nowrap;
 }
 
+.yield-panel-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
 .yield-presets {
   display: flex;
   flex-wrap: wrap;
   gap: 0.55rem;
+}
+
+.recipe-shopping-toast {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.7rem 1rem;
+  border-radius: var(--radius-md);
+  background-color: var(--checked-bg);
+  border: 1.5px solid var(--checked-border);
+  color: var(--checked-ink);
+  font-size: 0.94rem;
+  font-weight: 700;
+}
+
+.toast-link {
+  color: var(--checked-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.toast-link:hover {
+  color: var(--ink);
 }
 
 .preset-btn {
@@ -1870,21 +1926,20 @@ input {
 
 .pantry-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
   gap: 0.65rem;
 }
 
 .pantry-item {
   display: flex;
   align-items: center;
-  gap: 0.7rem;
+  justify-content: space-between;
+  gap: 0.5rem;
   min-height: 58px;
-  padding: 0.7rem 0.9rem;
+  padding: 0.45rem 0.65rem 0.45rem 0.85rem;
   border-radius: var(--radius-md);
   border: 1.5px solid var(--border);
   background-color: var(--surface-alt);
-  cursor: pointer;
-  user-select: none;
   transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
@@ -1896,6 +1951,44 @@ input {
 .pantry-item.is-available {
   background-color: var(--checked-bg);
   border-color: var(--checked-border);
+}
+
+.pantry-item-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding-block: 0.25rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.pantry-add-shopping-btn {
+  flex-shrink: 0;
+  min-height: 34px;
+  padding: 0.25rem 0.65rem;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--border-strong);
+  background-color: var(--surface);
+  color: var(--ink-secondary);
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.pantry-add-shopping-btn:hover {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+  color: var(--accent-hover);
+}
+
+.pantry-add-shopping-btn.is-added {
+  border-color: var(--checked-border);
+  background-color: var(--checked-ink);
+  color: #ffffff;
 }
 
 .pantry-checkbox {
@@ -2135,6 +2228,366 @@ input {
   font-size: 0.96rem;
 }
 
+.inline-link {
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.inline-link:hover {
+  color: var(--accent-hover);
+}
+
+/* ==========================================================================
+   Shopping List Page (courses.html)
+   ========================================================================== */
+
+.shopping-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.shopping-toast {
+  margin-bottom: 1.25rem;
+  padding: 0.85rem 1.15rem;
+  border-radius: var(--radius-md);
+  background-color: var(--checked-bg);
+  border: 1.5px solid var(--checked-border);
+  color: var(--checked-ink);
+  font-weight: 700;
+  font-size: 0.96rem;
+}
+
+.shopping-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+}
+
+.shopping-panel {
+  background-color: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 1.35rem 1.45rem;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.shopping-panel--validated {
+  border-top: 4px solid var(--checked-ink);
+}
+
+.shopping-panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.85rem 1rem;
+}
+
+.shopping-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.manual-add-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: stretch;
+  padding: 0.85rem;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+
+.manual-field {
+  display: flex;
+}
+
+.manual-field--name {
+  flex: 1 1 240px;
+}
+
+.manual-field--qty {
+  flex: 0 1 100px;
+}
+
+.manual-field--unit {
+  flex: 0 1 125px;
+}
+
+.manual-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border-strong);
+  background-color: var(--surface);
+  font-size: 0.98rem;
+  color: var(--ink);
+}
+
+.manual-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(184, 74, 39, 0.15);
+}
+
+.draft-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.draft-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border);
+  background-color: var(--surface-alt);
+}
+
+.draft-item.is-in-pantry {
+  background-color: #fffaf3;
+  border-color: #e8b37b;
+  border-left: 4px solid #c96a1b;
+}
+
+.draft-item-info {
+  flex: 1 1 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.draft-item-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.6rem;
+}
+
+.draft-item-name {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.draft-pantry-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.58rem;
+  border-radius: var(--radius-pill);
+  background-color: #fff2e0;
+  border: 1px solid #e6a866;
+  color: #964506;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.draft-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.draft-source-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.5rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.draft-item-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.draft-qty-input,
+.draft-unit-input {
+  min-height: 42px;
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border-strong);
+  background-color: var(--surface);
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.draft-qty-input {
+  width: 90px;
+  font-variant-numeric: tabular-nums;
+}
+
+.draft-unit-input {
+  width: 96px;
+  font-weight: 600;
+}
+
+.draft-qty-input:focus,
+.draft-unit-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(184, 74, 39, 0.15);
+}
+
+.draft-qty-input.is-invalid {
+  border-color: var(--danger-ink);
+  background-color: var(--danger-bg);
+}
+
+.draft-remove-btn:hover:not(:disabled) {
+  background-color: var(--danger-ink);
+  border-color: var(--danger-ink);
+  color: #ffffff;
+}
+
+/* Validated Checklist */
+
+.validated-cost-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.8rem 1rem;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+
+.validated-cost-main {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.validated-cost-label {
+  font-size: 0.86rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+
+.validated-cost-value {
+  font-size: 1.35rem;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.validated-cost-note {
+  font-size: 0.86rem;
+  color: var(--ink-secondary);
+}
+
+.validated-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.validated-item {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-height: 62px;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border);
+  background-color: var(--surface-alt);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.validated-item:hover {
+  border-color: var(--accent-border);
+  background-color: #fffdfb;
+}
+
+.validated-item.is-checked {
+  background-color: var(--checked-bg);
+  border-color: var(--checked-border);
+}
+
+.validated-item-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.validated-item-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.45rem;
+  font-size: 1.06rem;
+}
+
+.validated-item-qty {
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-hover);
+}
+
+.validated-item-name {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.validated-item.is-checked .validated-item-qty,
+.validated-item.is-checked .validated-item-name {
+  color: var(--checked-ink);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+
+.validated-item-sources {
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
+.validated-item.is-checked .validated-item-sources {
+  color: #3d7552;
+}
+
+.validated-item-cost {
+  flex-shrink: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.validated-item.is-checked .validated-item-cost {
+  color: #3d7552;
+}
+
 /* ==========================================================================
    Responsive Adjustments (Tablets & Smartphones)
    ========================================================================== */
@@ -2154,8 +2607,19 @@ input {
 
   .yield-panel,
   .cost-panel,
-  .pantry-panel {
+  .pantry-panel,
+  .shopping-panel {
     padding: 1rem 1.05rem;
+  }
+
+  .draft-item-controls {
+    width: 100%;
+  }
+
+  .draft-qty-input,
+  .draft-unit-input {
+    flex: 1;
+    width: auto;
   }
 
   .header-inner {

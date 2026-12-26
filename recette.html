@@ -20,6 +20,10 @@
       <div class="header-right-group">
         <nav class="site-nav" aria-label="Navigation principale">
           <a class="nav-link" href="./placard.html">Mon placard</a>
+          <a class="nav-link" href="./courses.html">
+            <span>Liste de courses</span>
+            <span class="nav-badge" data-shopping-count hidden>0</span>
+          </a>
           <a class="nav-link" href="./prix.html">Prix</a>
         </nav>
         <a class="brand brand--compact" href="./index.html" aria-label="Accueil du carnet de recettes">
@@ -97,7 +101,14 @@
           </div>
         </div>
 
-        <div id="yield-presets" class="yield-presets" role="group" aria-label="Multiplicateurs rapides"></div>
+        <div class="yield-panel-footer">
+          <div id="yield-presets" class="yield-presets" role="group" aria-label="Multiplicateurs rapides"></div>
+          <button id="add-to-shopping-btn" class="btn btn-primary btn-sm" type="button">
+            Ajouter à la liste de courses
+          </button>
+        </div>
+
+        <div id="recipe-shopping-toast" class="recipe-shopping-toast" role="status" aria-live="polite" hidden></div>
       </section>
 
       <section id="cost-panel" class="cost-panel" aria-labelledby="cost-heading" hidden>

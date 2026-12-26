@@ -6,6 +6,7 @@
   const PRICES_URL = './data/prices.json';
   const PRICE_OVERRIDES_STORAGE_KEY = 'cuisine_price_overrides_v1';
   const PANTRY_STORAGE_KEY = 'cuisine_pantry_v1';
+  const SHOPPING_STORAGE_KEY = 'cuisine_shopping_v1';
   const PRESET_MULTIPLIERS = [0.5, 1, 1.5, 2, 3];
   const MIN_PORTIONS = 0.5;
   const MAX_PORTIONS = 999;
@@ -386,6 +387,206 @@
       missingCount: missingCount,
       missingIngredients: missingIngredients,
       isReady: totalCount > 0 && missingCount === 0
+    };
+  }
+
+  /* ========================================================================
+     Liste de courses (localStorage : cuisine_shopping_v1)
+     ======================================================================== */
+
+  function makeShoppingUid() {
+    return 'item_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+  }
+
+  function formatDateTimeFr(isoString) {
+    if (!isoString) {
+      return '';
+    }
+    const date = new Date(isoString);
+    if (Number.isNaN(date.getTime())) {
+      return '';
+    }
+    try {
+      return new Intl.DateTimeFormat('fr-FR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      }).format(date);
+    } catch (_err) {
+      return isoString;
+    }
+  }
+
+  function sanitizeShoppingItem(raw) {
+    if (!raw || typeof raw !== 'object') {
+      return null;
+    }
+    const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : '';
+    const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : null;
+    if (!name && !id) {
+      return null;
+    }
+    const qty = typeof raw.quantity === 'number' && Number.isFinite(raw.quantity) && raw.quantity >= 0
+      ? raw.quantity
+      : null;
+    const unit = typeof raw.unit === 'string' ? raw.unit.trim() : '';
+    const sources = Array.isArray(raw.sources)
+      ? raw.sources.filter(function (s) { return typeof s === 'string' && s.trim().length > 0; })
+      : [];
+    return {
+      uid: typeof raw.uid === 'string' && raw.uid ? raw.uid : makeShoppingUid(),
+      id: id,
+      name: formatIngredientDisplayName(name, id),
+      quantity: qty,
+      unit: unit,
+      sources: sources,
+      fromRecipe: Boolean(raw.fromRecipe),
+      checked: Boolean(raw.checked)
+    };
+  }
+
+  function readShoppingState() {
+    const empty = { draft: [], validated: null };
+    try {
+      const raw = window.localStorage.getItem(SHOPPING_STORAGE_KEY);
+      if (!raw) {
+        return empty;
+      }
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') {
+        return empty;
+      }
+      const draft = Array.isArray(parsed.draft)
+        ? parsed.draft.map(sanitizeShoppingItem).filter(Boolean)
+        : [];
+
+      let validated = null;
+      if (parsed.validated && typeof parsed.validated === 'object' && Array.isArray(parsed.validated.items)) {
+        const items = parsed.validated.items.map(sanitizeShoppingItem).filter(Boolean);
+        if (items.length > 0) {
+          validated = {
+            validatedAt: typeof parsed.validated.validatedAt === 'string' ? parsed.validated.validatedAt : null,
+            items: items
+          };
+        }
+      }
+      return { draft: draft, validated: validated };
+    } catch (_err) {
+      return empty;
+    }
+  }
+
+  function syncShoppingNavBadges(state) {
+    const current = state || readShoppingState();
+    const count = current.draft ? current.draft.length : 0;
+    const badges = document.querySelectorAll('[data-shopping-count]');
+    badges.forEach(function (badge) {
+      badge.textContent = String(count);
+      badge.hidden = count === 0;
+    });
+  }
+
+  function writeShoppingState(state) {
+    const payload = {
+      draft: Array.isArray(state.draft) ? state.draft : [],
+      validated: state.validated && Array.isArray(state.validated.items) && state.validated.items.length > 0
+        ? state.validated
+        : null
+    };
+    try {
+      if (payload.draft.length === 0 && !payload.validated) {
+        window.localStorage.removeItem(SHOPPING_STORAGE_KEY);
+      } else {
+        window.localStorage.setItem(SHOPPING_STORAGE_KEY, JSON.stringify(payload));
+      }
+    } catch (_err) {
+      // Ignore storage quota / private mode errors
+    }
+    syncShoppingNavBadges(payload);
+    return payload;
+  }
+
+  function addItemsToShoppingDraft(entries) {
+    const state = readShoppingState();
+    const validEntries = Array.isArray(entries) ? entries : [];
+
+    validEntries.forEach(function (entry) {
+      if (!entry) {
+        return;
+      }
+      const id = typeof entry.id === 'string' && entry.id.trim() ? entry.id.trim() : null;
+      const name = formatIngredientDisplayName(entry.name, id);
+      if (!name) {
+        return;
+      }
+      const qty = typeof entry.quantity === 'number' && Number.isFinite(entry.quantity) && entry.quantity >= 0
+        ? Math.round((entry.quantity + Number.EPSILON) * 100) / 100
+        : null;
+      const unitStr = typeof entry.unit === 'string' ? entry.unit.trim() : '';
+      const normUnit = normalizeText(unitStr);
+      const source = typeof entry.source === 'string' && entry.source.trim() ? entry.source.trim() : '';
+      const fromRecipe = Boolean(entry.fromRecipe);
+
+      let match = null;
+
+      if (id) {
+        // 1. Même id et même unité
+        match = state.draft.find(function (item) {
+          return item.id === id && normalizeText(item.unit) === normUnit;
+        });
+
+        // 2. Si ajout depuis recette avec quantité, fusionne avec un article sans quantité/unité (ex. ajouté depuis Mon placard)
+        if (!match && qty !== null) {
+          match = state.draft.find(function (item) {
+            return item.id === id && item.quantity === null && !item.unit;
+          });
+        }
+
+        // 3. Si ajout sans quantité depuis Mon placard, rattache à l'article existant du même id sans écraser sa quantité
+        if (!match && !fromRecipe && qty === null && !unitStr) {
+          match = state.draft.find(function (item) {
+            return item.id === id;
+          });
+        }
+      }
+
+      if (match) {
+        if (qty !== null) {
+          if (typeof match.quantity === 'number' && Number.isFinite(match.quantity)) {
+            match.quantity = Math.round((match.quantity + qty + Number.EPSILON) * 100) / 100;
+          } else {
+            match.quantity = qty;
+          }
+          if (!match.unit && unitStr) {
+            match.unit = unitStr;
+          }
+        }
+        if (source && match.sources.indexOf(source) === -1) {
+          match.sources.push(source);
+        }
+        if (fromRecipe) {
+          match.fromRecipe = true;
+        }
+      } else {
+        state.draft.push({
+          uid: makeShoppingUid(),
+          id: id,
+          name: name,
+          quantity: qty,
+          unit: unitStr,
+          sources: source ? [source] : [],
+          fromRecipe: fromRecipe,
+          checked: false
+        });
+      }
+    });
+
+    writeShoppingState(state);
+    return {
+      addedCount: validEntries.length,
+      draftCount: state.draft.length
     };
   }
 
@@ -956,6 +1157,8 @@
     const costTotalSubEl = document.getElementById('cost-total-sub');
     const costPerPortionValueEl = document.getElementById('cost-per-portion-value');
     const costPerPortionSubEl = document.getElementById('cost-per-portion-sub');
+    const addToShoppingBtn = document.getElementById('add-to-shopping-btn');
+    const recipeShoppingToast = document.getElementById('recipe-shopping-toast');
 
     if (!statusBanner || !articleEl || !tableEl) {
       return;
@@ -1570,6 +1773,50 @@
 
     resetYieldBtn.addEventListener('click', function () {
       applyPortions(baseAmount, true);
+
+    /* --- Ajout des ingrédients ajustés à la liste de courses --- */
+    let toastTimerId = null;
+    if (addToShoppingBtn) {
+      addToShoppingBtn.addEventListener('click', function () {
+        const factor = currentAmount / baseAmount;
+        const entries = ingredients.map(function (ing) {
+          const hasQty = typeof ing.quantity === 'number' && Number.isFinite(ing.quantity);
+          const scaled = hasQty
+            ? Math.round((ing.quantity * factor + Number.EPSILON) * 10) / 10
+            : null;
+          return {
+            id: ing.id || null,
+            name: ing.name,
+            quantity: scaled,
+            unit: typeof ing.unit === 'string' ? ing.unit.trim() : '',
+            source: recipe.title,
+            fromRecipe: true
+          };
+        });
+
+        const result = addItemsToShoppingDraft(entries);
+
+        if (recipeShoppingToast) {
+          clearElement(recipeShoppingToast);
+          const msg = document.createElement('span');
+          msg.textContent = result.addedCount + ' ingrédients ajoutés pour ' + formatQuantity(currentAmount) + ' ' + yieldUnit + '.';
+          const link = document.createElement('a');
+          link.className = 'toast-link';
+          link.href = './courses.html';
+          link.textContent = 'Voir la liste de courses →';
+          recipeShoppingToast.appendChild(msg);
+          recipeShoppingToast.appendChild(link);
+          recipeShoppingToast.hidden = false;
+
+          if (toastTimerId) {
+            window.clearTimeout(toastTimerId);
+          }
+          toastTimerId = window.setTimeout(function () {
+            recipeShoppingToast.hidden = true;
+          }, 7000);
+        }
+      });
+    }
     });
 
     yieldInput.addEventListener('input', function () {
@@ -1598,6 +1845,50 @@
     });
 
     applyPortions(baseAmount, true);
+
+    /* --- Ajout des ingrédients ajustés à la liste de courses --- */
+    let toastTimerId = null;
+    if (addToShoppingBtn) {
+      addToShoppingBtn.addEventListener('click', function () {
+        const factor = currentAmount / baseAmount;
+        const entries = ingredients.map(function (ing) {
+          const hasQty = typeof ing.quantity === 'number' && Number.isFinite(ing.quantity);
+          const scaled = hasQty
+            ? Math.round((ing.quantity * factor + Number.EPSILON) * 10) / 10
+            : null;
+          return {
+            id: ing.id || null,
+            name: ing.name,
+            quantity: scaled,
+            unit: typeof ing.unit === 'string' ? ing.unit.trim() : '',
+            source: recipe.title,
+            fromRecipe: true
+          };
+        });
+
+        const result = addItemsToShoppingDraft(entries);
+
+        if (recipeShoppingToast) {
+          clearElement(recipeShoppingToast);
+          const msg = document.createElement('span');
+          msg.textContent = result.addedCount + ' ingrédients ajoutés pour ' + formatQuantity(currentAmount) + ' ' + yieldUnit + '.';
+          const link = document.createElement('a');
+          link.className = 'toast-link';
+          link.href = './courses.html';
+          link.textContent = 'Voir la liste de courses →';
+          recipeShoppingToast.appendChild(msg);
+          recipeShoppingToast.appendChild(link);
+          recipeShoppingToast.hidden = false;
+
+          if (toastTimerId) {
+            window.clearTimeout(toastTimerId);
+          }
+          toastTimerId = window.setTimeout(function () {
+            recipeShoppingToast.hidden = true;
+          }, 7000);
+        }
+      });
+    }
 
     /* --- Commentaire général (affiché uniquement si non nul / non vide) --- */
     if (typeof recipe.generalComment === 'string' && recipe.generalComment.trim().length > 0) {
@@ -2298,9 +2589,12 @@
       allIngredients.forEach(function (ing) {
         const isChecked = availableIds.has(ing.id);
 
-        const label = document.createElement('label');
-        label.className = isChecked ? 'pantry-item is-available' : 'pantry-item';
-        label.dataset.ingredientId = ing.id;
+        const row = document.createElement('div');
+        row.className = isChecked ? 'pantry-item is-available' : 'pantry-item';
+        row.dataset.ingredientId = ing.id;
+
+        const toggleLabel = document.createElement('label');
+        toggleLabel.className = 'pantry-item-toggle';
 
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
@@ -2323,8 +2617,38 @@
         body.appendChild(nameEl);
         body.appendChild(subEl);
 
-        label.appendChild(checkbox);
-        label.appendChild(body);
+        toggleLabel.appendChild(checkbox);
+        toggleLabel.appendChild(body);
+
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button';
+        addBtn.className = 'pantry-add-shopping-btn';
+        addBtn.textContent = '+ Courses';
+        addBtn.setAttribute('aria-label', 'Ajouter ' + ing.name + ' à la liste de courses');
+
+        let feedbackTimer = null;
+        addBtn.addEventListener('click', function () {
+          addItemsToShoppingDraft([{
+            id: ing.id,
+            name: ing.name,
+            quantity: null,
+            unit: '',
+            source: 'Mon placard',
+            fromRecipe: false
+          }]);
+          addBtn.textContent = 'Ajouté ✓';
+          addBtn.classList.add('is-added');
+          if (feedbackTimer) {
+            window.clearTimeout(feedbackTimer);
+          }
+          feedbackTimer = window.setTimeout(function () {
+            addBtn.textContent = '+ Courses';
+            addBtn.classList.remove('is-added');
+          }, 1800);
+        });
+
+        row.appendChild(toggleLabel);
+        row.appendChild(addBtn);
 
         checkbox.addEventListener('change', function () {
           if (checkbox.checked) {
@@ -2332,7 +2656,7 @@
           } else {
             availableIds.delete(ing.id);
           }
-          label.classList.toggle('is-available', checkbox.checked);
+          row.classList.toggle('is-available', checkbox.checked);
           writePantryIds(availableIds);
           updateSummaryAndButtons();
           renderSuggestions();
@@ -2341,11 +2665,11 @@
         itemRefs.push({
           id: ing.id,
           searchKey: normalizeText(ing.name + ' ' + ing.id),
-          label: label,
+          label: row,
           checkbox: checkbox
         });
 
-        frag.appendChild(label);
+        frag.appendChild(row);
       });
 
       listEl.appendChild(frag);
@@ -2452,10 +2776,483 @@
   }
 
   /* ========================================================================
+     Page Liste de courses (courses.html)
+     ======================================================================== */
+
+  async function initShoppingPage() {
+    const toastEl = document.getElementById('shopping-toast');
+    const draftSection = document.getElementById('draft-section');
+    const draftCountBadge = document.getElementById('draft-count-badge');
+    const draftPantryAlertBadge = document.getElementById('draft-pantry-alert-badge');
+    const clearDraftBtn = document.getElementById('clear-draft-btn');
+    const validateListBtn = document.getElementById('validate-list-btn');
+    const manualForm = document.getElementById('manual-add-form');
+    const manualNameInput = document.getElementById('manual-name');
+    const manualQtyInput = document.getElementById('manual-qty');
+    const manualUnitInput = document.getElementById('manual-unit');
+    const draftListEl = document.getElementById('draft-list');
+    const draftEmptyEl = document.getElementById('draft-empty');
+
+    const validatedSection = document.getElementById('validated-section');
+    const validatedCountBadge = document.getElementById('validated-count-badge');
+    const validatedMetaEl = document.getElementById('validated-meta');
+    const reeditBtn = document.getElementById('reedit-validated-btn');
+    const clearCheckedBtn = document.getElementById('clear-checked-validated-btn');
+    const validatedCostBar = document.getElementById('validated-cost-bar');
+    const validatedCostTotalEl = document.getElementById('validated-cost-total');
+    const validatedCostNoteEl = document.getElementById('validated-cost-note');
+    const validatedListEl = document.getElementById('validated-list');
+    const validatedEmptyEl = document.getElementById('validated-empty');
+
+    if (!draftListEl || !validatedListEl) {
+      return;
+    }
+
+    let state = readShoppingState();
+    const availablePantryIds = readPantryIds();
+    let pricesCatalog = null;
+    let toastTimer = null;
+
+    function showToast(message) {
+      if (!toastEl) {
+        return;
+      }
+      toastEl.textContent = message;
+      toastEl.hidden = false;
+      if (toastTimer) {
+        window.clearTimeout(toastTimer);
+      }
+      toastTimer = window.setTimeout(function () {
+        toastEl.hidden = true;
+      }, 4500);
+    }
+
+    function isItemInPantryFromRecipe(item) {
+      return Boolean(item && item.fromRecipe && item.id && availablePantryIds.has(item.id));
+    }
+
+    function renderDraft() {
+      const items = state.draft;
+      clearElement(draftListEl);
+
+      if (draftCountBadge) {
+        draftCountBadge.textContent = String(items.length);
+      }
+
+      if (clearDraftBtn) {
+        clearDraftBtn.disabled = items.length === 0;
+      }
+      if (validateListBtn) {
+        validateListBtn.disabled = items.length === 0;
+      }
+
+      if (draftEmptyEl) {
+        draftEmptyEl.hidden = items.length > 0;
+      }
+
+      let pantryMatchCount = 0;
+      const frag = document.createDocumentFragment();
+
+      items.forEach(function (item) {
+        const inPantry = isItemInPantryFromRecipe(item);
+        if (inPantry) {
+          pantryMatchCount += 1;
+        }
+
+        const row = document.createElement('div');
+        row.className = inPantry ? 'draft-item is-in-pantry' : 'draft-item';
+        row.dataset.uid = item.uid;
+
+        const info = document.createElement('div');
+        info.className = 'draft-item-info';
+
+        const titleRow = document.createElement('div');
+        titleRow.className = 'draft-item-title-row';
+
+        const nameEl = document.createElement('span');
+        nameEl.className = 'draft-item-name';
+        nameEl.textContent = item.name;
+        titleRow.appendChild(nameEl);
+
+        if (inPantry) {
+          const alertBadge = document.createElement('span');
+          alertBadge.className = 'draft-pantry-badge';
+          alertBadge.textContent = 'Déjà dans mon placard — vérifier';
+          titleRow.appendChild(alertBadge);
+        }
+
+        info.appendChild(titleRow);
+
+        if (item.sources && item.sources.length > 0) {
+          const sourcesRow = document.createElement('div');
+          sourcesRow.className = 'draft-sources';
+          item.sources.forEach(function (src) {
+            const pill = document.createElement('span');
+            pill.className = 'draft-source-pill';
+            pill.textContent = src;
+            sourcesRow.appendChild(pill);
+          });
+          info.appendChild(sourcesRow);
+        }
+
+        const controls = document.createElement('div');
+        controls.className = 'draft-item-controls';
+
+        const qtyInput = document.createElement('input');
+        qtyInput.type = 'number';
+        qtyInput.step = 'any';
+        qtyInput.min = '0';
+        qtyInput.inputMode = 'decimal';
+        qtyInput.className = 'draft-qty-input';
+        qtyInput.placeholder = 'Qté';
+        qtyInput.value = item.quantity !== null ? String(item.quantity) : '';
+        qtyInput.setAttribute('aria-label', 'Quantité pour ' + item.name);
+
+        qtyInput.addEventListener('input', function () {
+          const raw = String(qtyInput.value || '').trim().replace(',', '.');
+          if (raw === '') {
+            item.quantity = null;
+            qtyInput.classList.remove('is-invalid');
+            writeShoppingState(state);
+            return;
+          }
+          const parsed = Number(raw);
+          if (Number.isFinite(parsed) && parsed >= 0) {
+            item.quantity = Math.round((parsed + Number.EPSILON) * 100) / 100;
+            qtyInput.classList.remove('is-invalid');
+            writeShoppingState(state);
+          } else {
+            qtyInput.classList.add('is-invalid');
+          }
+        });
+
+        const unitInput = document.createElement('input');
+        unitInput.type = 'text';
+        unitInput.className = 'draft-unit-input';
+        unitInput.placeholder = 'Unité';
+        unitInput.value = item.unit || '';
+        unitInput.setAttribute('aria-label', 'Unité pour ' + item.name);
+
+        unitInput.addEventListener('input', function () {
+          item.unit = unitInput.value.trim();
+          writeShoppingState(state);
+        });
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'icon-btn draft-remove-btn';
+        removeBtn.setAttribute('aria-label', 'Supprimer ' + item.name + ' de la liste provisoire');
+        removeBtn.appendChild(
+          createSvgIcon([
+            { tag: 'line', attrs: { x1: '18', y1: '6', x2: '6', y2: '18' } },
+            { tag: 'line', attrs: { x1: '6', y1: '6', x2: '18', y2: '18' } }
+          ], 17)
+        );
+
+        removeBtn.addEventListener('click', function () {
+          state.draft = state.draft.filter(function (entry) {
+            return entry.uid !== item.uid;
+          });
+          writeShoppingState(state);
+          renderDraft();
+        });
+
+        controls.appendChild(qtyInput);
+        controls.appendChild(unitInput);
+        controls.appendChild(removeBtn);
+
+        row.appendChild(info);
+        row.appendChild(controls);
+        frag.appendChild(row);
+      });
+
+      draftListEl.appendChild(frag);
+
+      if (draftPantryAlertBadge) {
+        if (pantryMatchCount > 0) {
+          draftPantryAlertBadge.hidden = false;
+          draftPantryAlertBadge.textContent = pantryMatchCount === 1
+            ? '1 déjà dans le placard'
+            : pantryMatchCount + ' déjà dans le placard';
+        } else {
+          draftPantryAlertBadge.hidden = true;
+        }
+      }
+    }
+
+    function renderValidated() {
+      const validated = state.validated;
+      const items = validated && Array.isArray(validated.items) ? validated.items : [];
+      clearElement(validatedListEl);
+
+      const checkedCount = items.filter(function (it) { return it.checked; }).length;
+
+      if (validatedCountBadge) {
+        validatedCountBadge.textContent = String(items.length);
+      }
+
+      if (reeditBtn) {
+        reeditBtn.disabled = items.length === 0;
+      }
+      if (clearCheckedBtn) {
+        clearCheckedBtn.disabled = checkedCount === 0;
+      }
+      if (validatedEmptyEl) {
+        validatedEmptyEl.hidden = items.length > 0;
+      }
+
+      if (validatedMetaEl) {
+        if (items.length === 0) {
+          validatedMetaEl.textContent = 'Aucune liste validée pour le moment.';
+        } else {
+          const dateLabel = validated.validatedAt ? 'Validée le ' + formatDateTimeFr(validated.validatedAt) : 'Liste validée';
+          validatedMetaEl.textContent = dateLabel + ' · ' + checkedCount + ' / ' + items.length + ' cochés';
+        }
+      }
+
+      if (items.length === 0) {
+        if (validatedCostBar) {
+          validatedCostBar.hidden = true;
+        }
+        return;
+      }
+
+      const priceItems = pricesCatalog ? pricesCatalog.items : null;
+      const currency = pricesCatalog ? pricesCatalog.currency : 'EUR';
+      let totalEstimated = 0;
+      let pricedItemsCount = 0;
+
+      const frag = document.createDocumentFragment();
+
+      items.forEach(function (item) {
+        let itemCost = null;
+        if (priceItems && item.id && item.quantity !== null) {
+          const res = computeIngredientCost({ id: item.id, unit: item.unit || null }, item.quantity, priceItems);
+          if (res.status === 'ok') {
+            itemCost = res.cost;
+            totalEstimated += res.cost;
+            pricedItemsCount += 1;
+          }
+        }
+
+        const label = document.createElement('label');
+        label.className = item.checked ? 'validated-item is-checked' : 'validated-item';
+
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.className = 'pantry-checkbox';
+        checkbox.checked = Boolean(item.checked);
+
+        const body = document.createElement('span');
+        body.className = 'validated-item-body';
+
+        const mainLine = document.createElement('span');
+        mainLine.className = 'validated-item-main';
+
+        if (item.quantity !== null) {
+          const qtySpan = document.createElement('span');
+          qtySpan.className = 'validated-item-qty';
+          qtySpan.textContent = formatQuantity(item.quantity) + (item.unit ? ' ' + item.unit : '');
+          mainLine.appendChild(qtySpan);
+        } else if (item.unit) {
+          const unitSpan = document.createElement('span');
+          unitSpan.className = 'validated-item-qty';
+          unitSpan.textContent = item.unit;
+          mainLine.appendChild(unitSpan);
+        }
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'validated-item-name';
+        nameSpan.textContent = item.name;
+        mainLine.appendChild(nameSpan);
+
+        body.appendChild(mainLine);
+
+        if (item.sources && item.sources.length > 0) {
+          const srcSpan = document.createElement('span');
+          srcSpan.className = 'validated-item-sources';
+          srcSpan.textContent = item.sources.join(' · ');
+          body.appendChild(srcSpan);
+        }
+
+        label.appendChild(checkbox);
+        label.appendChild(body);
+
+        if (itemCost !== null) {
+          const costSpan = document.createElement('span');
+          costSpan.className = 'validated-item-cost';
+          costSpan.textContent = formatCurrency(itemCost, currency);
+          label.appendChild(costSpan);
+        }
+
+        checkbox.addEventListener('change', function () {
+          item.checked = checkbox.checked;
+          writeShoppingState(state);
+          renderValidated();
+        });
+
+        frag.appendChild(label);
+      });
+
+      validatedListEl.appendChild(frag);
+
+      if (validatedCostBar) {
+        if (pricedItemsCount > 0) {
+          validatedCostBar.hidden = false;
+          if (validatedCostTotalEl) {
+            validatedCostTotalEl.textContent = formatCurrency(totalEstimated, currency);
+          }
+          if (validatedCostNoteEl) {
+            if (pricedItemsCount === items.length) {
+              validatedCostNoteEl.textContent = 'Estimation complète sur ' + pricedItemsCount + ' article' + (pricedItemsCount > 1 ? 's' : '');
+            } else {
+              validatedCostNoteEl.textContent = 'Estimation partielle (' + pricedItemsCount + ' / ' + items.length + ' articles avec prix et quantité)';
+            }
+          }
+        } else {
+          validatedCostBar.hidden = true;
+        }
+      }
+    }
+
+    if (manualForm) {
+      manualForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+        const name = manualNameInput ? manualNameInput.value.trim() : '';
+        if (!name) {
+          return;
+        }
+        const rawQty = manualQtyInput ? String(manualQtyInput.value || '').trim().replace(',', '.') : '';
+        const parsedQty = rawQty === '' ? null : Number(rawQty);
+        const qty = parsedQty !== null && Number.isFinite(parsedQty) && parsedQty >= 0 ? parsedQty : null;
+        const unit = manualUnitInput ? manualUnitInput.value.trim() : '';
+
+        addItemsToShoppingDraft([{
+          id: null,
+          name: name,
+          quantity: qty,
+          unit: unit,
+          source: 'Ajout manuel',
+          fromRecipe: false
+        }]);
+
+        state = readShoppingState();
+        renderDraft();
+
+        if (manualNameInput) {
+          manualNameInput.value = '';
+          manualNameInput.focus();
+        }
+        if (manualQtyInput) {
+          manualQtyInput.value = '';
+        }
+        if (manualUnitInput) {
+          manualUnitInput.value = '';
+        }
+      });
+    }
+
+    if (clearDraftBtn) {
+      clearDraftBtn.addEventListener('click', function () {
+        state.draft = [];
+        writeShoppingState(state);
+        renderDraft();
+        showToast('Liste provisoire vidée.');
+      });
+    }
+
+    if (validateListBtn) {
+      validateListBtn.addEventListener('click', function () {
+        if (state.draft.length === 0) {
+          return;
+        }
+        state.validated = {
+          validatedAt: new Date().toISOString(),
+          items: state.draft.map(function (item) {
+            return {
+              uid: makeShoppingUid(),
+              id: item.id,
+              name: item.name,
+              quantity: item.quantity,
+              unit: item.unit,
+              sources: item.sources.slice(),
+              fromRecipe: Boolean(item.fromRecipe),
+              checked: false
+            };
+          })
+        };
+        writeShoppingState(state);
+        renderValidated();
+        showToast('Liste validée ! Votre checklist est prête pour les courses.');
+        if (validatedSection) {
+          validatedSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    }
+
+    if (reeditBtn) {
+      reeditBtn.addEventListener('click', function () {
+        if (!state.validated || !state.validated.items || state.validated.items.length === 0) {
+          return;
+        }
+        state.draft = state.validated.items.map(function (item) {
+          return {
+            uid: makeShoppingUid(),
+            id: item.id,
+            name: item.name,
+            quantity: item.quantity,
+            unit: item.unit,
+            sources: item.sources.slice(),
+            fromRecipe: Boolean(item.fromRecipe),
+            checked: false
+          };
+        });
+        writeShoppingState(state);
+        renderDraft();
+        showToast('Liste validée renvoyée vers la liste provisoire pour édition.');
+        if (draftSection) {
+          draftSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    }
+
+    if (clearCheckedBtn) {
+      clearCheckedBtn.addEventListener('click', function () {
+        if (!state.validated || !Array.isArray(state.validated.items)) {
+          return;
+        }
+        const remaining = state.validated.items.filter(function (item) {
+          return !item.checked;
+        });
+        if (remaining.length === 0) {
+          state.validated = null;
+        } else {
+          state.validated.items = remaining;
+        }
+        writeShoppingState(state);
+        renderValidated();
+        showToast('Éléments cochés effacés de la liste validée.');
+      });
+    }
+
+    renderDraft();
+    renderValidated();
+
+    // Charge les prix (non bloquant) pour estimer le coût de la liste validée
+    try {
+      pricesCatalog = await loadPricesCatalog();
+      renderValidated();
+    } catch (_err) {
+      // Ignore si prices.json est indisponible
+    }
+  }
+
+  /* ========================================================================
      Point d'entrée
      ======================================================================== */
 
   document.addEventListener('DOMContentLoaded', function () {
+    syncShoppingNavBadges();
     const page = document.body ? document.body.dataset.page : '';
     if (page === 'home') {
       initHomePage();
@@ -2465,6 +3262,8 @@
       initPricesPage();
     } else if (page === 'pantry') {
       initPantryPage();
+    } else if (page === 'shopping') {
+      initShoppingPage();
     }
   });
 })();
